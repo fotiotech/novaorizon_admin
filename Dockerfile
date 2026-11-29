@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS build
+FROM 808644003899.dkr.ecr.eu-west-1.amazonaws.com/novaorizon-node:22-bookworm-slim AS build
 ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /app
 RUN corepack enable
@@ -59,7 +59,7 @@ ENV NEXT_PUBLIC_AWS_SECRET_REGION=$NEXT_PUBLIC_AWS_SECRET_REGION
 
 RUN pnpm build
 
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS runtime
+FROM 808644003899.dkr.ecr.eu-west-1.amazonaws.com/novaorizon-node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
