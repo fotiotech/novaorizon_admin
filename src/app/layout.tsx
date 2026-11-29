@@ -18,7 +18,11 @@ export default async function Layout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn("font-sans", geist.variable)}
+    >
       <body>
         {/* Google Tag Manager (noscript) */}
         <noscript>

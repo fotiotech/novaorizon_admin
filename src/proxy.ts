@@ -96,6 +96,20 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // A signed-in admin should not sit on the login page.
+  if (pathname === "/auth/login" && cookie) {
+    const claims = await verifyToken(cookie.value);
+    if (claims?.role === "admin") {
+      const requested = nextUrl.searchParams.get("callbackUrl") || "/";
+      const target =
+        requested.startsWith("/") && !requested.startsWith("//")
+          ? requested
+          : "/";
+      console.log("[proxy] already signed in → redirect", target);
+      return NextResponse.redirect(new URL(target, nextUrl.origin));
+    }
+  }
+
   if (isPublic(pathname)) {
     console.log("[proxy] public path → allow");
     return NextResponse.next();

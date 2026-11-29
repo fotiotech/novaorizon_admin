@@ -5,6 +5,7 @@ export const api = axios.create({
   // Critical for cookies: tells the browser to include them on every
   // cross-origin request. Backend has `credentials: true` on CORS.
   withCredentials: true,
+  timeout: 20_000,
   headers: {
     "Content-Type": "application/json",
     // Tells the API which session cookie this app owns (admin vs storefront).
