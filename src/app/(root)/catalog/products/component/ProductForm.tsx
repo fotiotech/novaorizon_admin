@@ -36,9 +36,8 @@ import {
 
 import { AttributeField } from "@/app/(root)/catalog/products/component/AttributeFields";
 import ManageRelatedProduct from "./ManageRelatedProduct";
-import { ProductGeneralFields } from "./ProductGeneralFields";
-import { ProductOffersSection } from "./ProductOffersSection";
 import { ProductMerchandisingPanel } from "./ProductMerchandisingPanel";
+import { ProductOffersSection } from "./ProductOffersSection";
 import VariantsManager from "@/app/(root)/catalog/products/component/variants/VariantOption";
 import { isValidBarcode } from "@/app/lib/products/barcode";
 import { ConfirmDialog } from "@/components/ux/ConfirmDialog";
@@ -101,32 +100,9 @@ type VariantsStep = {
   sortOrder: number;
 };
 
-type GeneralStep = {
-  kind: "general";
-  id: typeof GENERAL_STEP_ID;
-  title: string;
-  sortOrder: number;
-};
-
-type MarketingStep = {
-  kind: "marketing";
-  id: typeof MARKETING_STEP_ID;
-  title: string;
-  sortOrder: number;
-};
-
-type RenderStep = GeneralStep | MarketingStep | AttributeStep | VariantsStep;
+type RenderStep = AttributeStep | VariantsStep;
 
 const VARIANTS_STEP_ID = "__variants__";
-/** Dynamic sets rendered in their own steps. */
-const DYNAMIC_SET_CODES = new Set([
-  "identification",
-  "specifications",
-  "inventory",
-]);
-
-const GENERAL_STEP_ID = "__general__";
-const MARKETING_STEP_ID = "__marketing__";
 /** Groups rendered by the Variants step instead of the attribute steps. */
 const VARIANT_GROUP_CODES = new Set([
   "variantThemes",
@@ -140,18 +116,6 @@ const STORE_LEVEL_SET_CODES = new Set([
   "logistics",
   "shipping",
 ]);
-
-/** Explicit order for the product-form set roles. */
-const SET_ROLE_ORDER: Record<string, number> = {
-  identification: 0,
-  specifications: 1,
-  inventory: 2,
-  marketing: 3,
-};
-
-// The set/attribute pair that maps to the promotion write-back UI.
-const MARKETING_SET_CODE = "marketing";
-const PROMOTIONS_ATTR_CODE = "promotions";
 
 // ------------------------------------------------------------------
 // Helpers
@@ -686,14 +650,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
               return true;
             }),
           }))
-          // Only these dynamic sets feed the wizard; general and marketing
-          // are structured in the form, not read from category properties.
-          .filter((s) => DYNAMIC_SET_CODES.has(normalizeCode(s.code)))
-          .sort((a, b) => {
-            const ra = SET_ROLE_ORDER[normalizeCode(a.code)] ?? 50;
-            const rb = SET_ROLE_ORDER[normalizeCode(b.code)] ?? 50;
-            return ra - rb || a.sortOrder - b.sortOrder;
-          });
+          // Every set configured on the category feeds the wizard, in the
+          // order configured on the category.
+          .sort((a, b) => a.sortOrder - b.sortOrder);
 
         sortedSets.push({
           id: "__relationships__",
@@ -795,14 +754,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
         walk(group.children ?? []);
       }
     };
-    // Variant axes are derived from the *specifications* set only. If a
-    // category has no explicit specifications set, fall back to all sets for
-    // backwards compatibility.
-    const specificationSet = steps.find(
-      (s) => normalizeCode(s.code) === "specifications",
-    );
-    const sources = specificationSet ? [specificationSet] : steps;
-    sources.forEach((step) => walk(step.groups));
+    // Variant axes are whatever the category sets flag as variant attributes.
+    steps.forEach((step) => walk(step.groups));
 
     if (flagged.length === 0) return variantThemesGroup?.attributes ?? [];
     return flagged;
@@ -878,30 +831,16 @@ const ProductForm: React.FC<ProductFormProps> = ({
             hasVariants && normalizeCode(step.code) === "inventory"
           ),
       )
-      .map<AttributeStep>((step, index) => ({
+      .map<AttributeStep>((step) => ({
         kind: "attributes",
         id: step.id,
         title: step.title,
-        sortOrder: SET_ROLE_ORDER[normalizeCode(step.code)] ?? 50 + index,
+        sortOrder: step.sortOrder,
         groups: stripVariantGroups(step.groups, hasVariants),
       }))
       .filter((s) => s.groups.length > 0);
 
-    const list: RenderStep[] = ([
-      {
-        kind: "general",
-        id: GENERAL_STEP_ID,
-        title: "General",
-        sortOrder: 0.5,
-      },
-      ...attributeSteps,
-      {
-        kind: "marketing",
-        id: MARKETING_STEP_ID,
-        title: "Marketing",
-        sortOrder: 1000,
-      },
-    ] as RenderStep[]).sort((a, b) => a.sortOrder - b.sortOrder);
+    const list: RenderStep[] = [...attributeSteps];
 
     if (hasVariants && hasVariantConfig) {
       list.push({
@@ -1028,11 +967,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
           allErrors["variants"] = errs;
           hasErrors = true;
         }
-      } else if (
-        step.kind === "general" ||
-        step.kind === "marketing"
-      ) {
-        continue;
       } else {
         for (const group of step.groups) {
           const errs = validateGroup(group);
@@ -1066,11 +1000,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
       } else {
         delete newErrors["variants"];
       }
-    } else if (
-      step.kind === "general" ||
-      step.kind === "marketing"
-    ) {
-      // Structured steps have no attribute groups.
     } else {
       step.groups.forEach((group) => {
         const errs = validateGroup(group);
@@ -1151,7 +1080,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
       let firstErrorStep = 0;
       for (let i = 0; i < renderSteps.length; i++) {
         const step = renderSteps[i];
-        if (step.kind === "general" || step.kind === "marketing") continue;
         const stepHasError =
           step.kind === "variants"
             ? (errors["variants"]?.length ?? 0) > 0
@@ -1312,6 +1240,28 @@ const ProductForm: React.FC<ProductFormProps> = ({
   }
 
   const activeStep = renderSteps[currentStep];
+  const activeStepHasStats =
+    activeStep?.kind === "attributes" &&
+    activeStep.groups.some(
+      (group) =>
+        normalizeCode(group.code) === "stats" ||
+        group.attributes.some((attr) => normalizeCode(attr.code) === "stats"),
+    );
+  const isOffersGroup = (group: GroupNode) => {
+    const code = normalizeCode(group.code).toLowerCase();
+    if (code === "offers" || code === "offerids") return true;
+    return group.attributes.some((attr) => {
+      const attrCode = normalizeCode(attr.code).toLowerCase();
+      return attrCode === "offers" || attrCode === "offerids";
+    });
+  };
+  const activeStepHasOffers =
+    activeStep?.kind === "attributes" &&
+    activeStep.groups.some(isOffersGroup);
+  const visibleGroups =
+    activeStep?.kind === "attributes"
+      ? activeStep.groups.filter((group) => !isOffersGroup(group))
+      : [];
   const showVariantsToggle = hasVariantConfig && !isFetchingAttributes;
 
   return (
@@ -1373,10 +1323,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     const hasError =
                       step.kind === "variants"
                         ? (validationErrors["variants"]?.length ?? 0) > 0
-                        : step.kind === "general" ||
-                            step.kind === "marketing"
-                          ? false
-                          : step.groups.some(
+                        : step.groups.some(
                             (g) =>
                               validationErrors[g.id] &&
                               validationErrors[g.id].length > 0,
@@ -1391,41 +1338,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
               </div>
 
               <div className="space-y-4">
-                {activeStep?.kind === "general" ? (
-                  <ProductGeneralFields
-                    productId={productId}
-                    productData={productData}
-                    onChange={(patch) =>
-                      setProductData((prev) => ({ ...prev, ...patch }))
-                    }
-                  />
-                ) : activeStep?.kind === "marketing" ? (
-                  <div className="space-y-4">
-                    <ProductMerchandisingPanel
-                      productData={productData}
-                      onChange={(patch) =>
-                        setProductData((prev) => ({ ...prev, ...patch }))
-                      }
-                    />
-
-                    <ProductOffersSection
-                      productId={
-                        initialProductId ||
-                        (typeof productData._id === "string"
-                          ? productData._id
-                          : undefined)
-                      }
-                      offerIds={
-                        Array.isArray(productData.offerIds)
-                          ? productData.offerIds
-                          : []
-                      }
-                      onChange={(ids) =>
-                        setProductData((prev) => ({ ...prev, offerIds: ids }))
-                      }
-                    />
-                  </div>
-                ) : activeStep?.kind === "variants" ? (
+                {activeStep?.kind === "variants" ? (
                   <VariantsManager
                     productId={productId}
                     product={productData}
@@ -1434,19 +1347,47 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     onUpdate={handleChange}
                   />
                 ) : (
-                  activeStep?.groups.map((group) => (
-                    <GroupRenderer
-                      key={group.id}
-                      group={group}
-                      productId={productId}
-                      productData={productData}
-                      validationErrors={validationErrors}
-                      handleChange={handleChange}
-                      units={units}
-                      promotionAttributeId={promotionAttributeId}
-                      promotionOptions={promotionOptions}
-                    />
-                  ))
+                  <div className="space-y-4">
+                    {activeStepHasStats && (
+                      <ProductMerchandisingPanel
+                        productData={productData}
+                        onChange={(patch) =>
+                          setProductData((prev) => ({ ...prev, ...patch }))
+                        }
+                      />
+                    )}
+                    {activeStepHasOffers && (
+                      <ProductOffersSection
+                        productId={
+                          initialProductId ||
+                          (typeof productData._id === "string"
+                            ? productData._id
+                            : undefined)
+                        }
+                        offerIds={
+                          Array.isArray(productData.offerIds)
+                            ? productData.offerIds
+                            : []
+                        }
+                        onChange={(ids) =>
+                          setProductData((prev) => ({ ...prev, offerIds: ids }))
+                        }
+                      />
+                    )}
+                    {visibleGroups.map((group) => (
+                      <GroupRenderer
+                        key={group.id}
+                        group={group}
+                        productId={productId}
+                        productData={productData}
+                        validationErrors={validationErrors}
+                        handleChange={handleChange}
+                        units={units}
+                        promotionAttributeId={promotionAttributeId}
+                        promotionOptions={promotionOptions}
+                      />
+                    ))}
+                  </div>
                 )}
               </div>
             </>
