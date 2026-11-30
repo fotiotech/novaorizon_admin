@@ -37,17 +37,20 @@ export default function NewCampaignPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
 
   const pickTemplate = (id: string) => {
-    set("templateId", id);
     const template = templates.find((t) => t._id === id);
-    if (!template) return;
-    setForm((prev) => ({
-      ...prev,
-      templateId: id,
-      name: prev.name || template.name,
-      subject: template.subject ?? prev.subject,
-      previewText: template.previewText ?? prev.previewText,
-      body: template.body || prev.body,
-    }));
+
+    setForm((prev) => {
+      if (!template) return { ...prev, templateId: id };
+
+      return {
+        ...prev,
+        templateId: id,
+        name: template.name || prev.name,
+        subject: template.subject ?? "",
+        previewText: template.previewText ?? "",
+        body: template.body ?? "",
+      };
+    });
   };
 
   const submit = async (e: React.FormEvent) => {
