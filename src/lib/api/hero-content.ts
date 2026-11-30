@@ -44,6 +44,8 @@ function readHeroForm(formData: FormData) {
     cta_text: formData.get("cta_text") as string,
     cta_link: formData.get("cta_link") as string,
     imageUrl: formData.get("imageUrl") as string,
+    imagePosition:
+      formData.get("imagePosition") === "above" ? "above" : "behind",
   };
 }
 
@@ -86,8 +88,14 @@ export async function findHeroContentById(id: string) {
 /** POST /api/hero-content — admin only */
 export async function createHeroContent(formData: FormData) {
   try {
-    const { title, description, cta_text, cta_link, imageUrl } =
-      readHeroForm(formData);
+    const {
+      title,
+      description,
+      cta_text,
+      cta_link,
+      imageUrl,
+      imagePosition,
+    } = readHeroForm(formData);
 
     // Validation
     if (!title || !description || !cta_text || !cta_link || !imageUrl) {
@@ -108,6 +116,7 @@ export async function createHeroContent(formData: FormData) {
       imageUrl,
       cta_text,
       cta_link,
+      imagePosition,
       trustBadges: parsedBadges.badges,
     });
 
@@ -138,8 +147,14 @@ export async function updateHeroContent(id: string, formData: FormData) {
       };
     }
 
-    const { title, description, cta_text, cta_link, imageUrl } =
-      readHeroForm(formData);
+    const {
+      title,
+      description,
+      cta_text,
+      cta_link,
+      imageUrl,
+      imagePosition,
+    } = readHeroForm(formData);
 
     // Validation
     if (!title || !description || !cta_text || !cta_link || !imageUrl) {
@@ -161,6 +176,7 @@ export async function updateHeroContent(id: string, formData: FormData) {
         imageUrl,
         cta_text,
         cta_link,
+        imagePosition,
         trustBadges: parsedBadges.badges,
       });
     } catch (err) {
