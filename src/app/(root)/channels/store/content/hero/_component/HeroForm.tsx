@@ -9,8 +9,6 @@ import {
 import { deleteS3Object } from "@/lib/api/upload";
 import FilesUploader from "@/components/FilesUploader";
 import Spinner from "@/components/Spinner";
-import BadgePicker, { type BadgeSelection } from "@/components/BadgePicker";
-import { isValidBadgeLink } from "@/lib/trust/badgeIcons";
 import { useFileUploader } from "@/hooks/useFileUploader";
 import React, { useState, useEffect } from "react";
 
@@ -21,7 +19,7 @@ interface HeroData {
   imageUrl: string;
   cta_text: string;
   cta_link: string;
-  trustBadges?: BadgeSelection[];
+  imagePosition?: "behind" | "above";
 }
 
 interface HeroFormProps {
@@ -42,7 +40,7 @@ const HeroForm: React.FC<HeroFormProps> = ({
     description: initialData?.description || "",
     cta_text: initialData?.cta_text || "",
     cta_link: initialData?.cta_link || "",
-    trustBadges: (initialData?.trustBadges ?? []) as BadgeSelection[],
+    imagePosition: initialData?.imagePosition || "behind",
   });
 
   const { files, loading, progressByName, addFiles, setFiles } =
@@ -64,7 +62,7 @@ const HeroForm: React.FC<HeroFormProps> = ({
       description: initialData?.description ?? "",
       cta_text: initialData?.cta_text ?? "",
       cta_link: initialData?.cta_link ?? "",
-      trustBadges: (initialData?.trustBadges ?? []) as BadgeSelection[],
+      imagePosition: initialData?.imagePosition ?? "behind",
     });
   }, [initialData?._id]);
 
@@ -79,7 +77,9 @@ const HeroForm: React.FC<HeroFormProps> = ({
   }, [submitStatus.message]);
 
   const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -144,35 +144,6 @@ const HeroForm: React.FC<HeroFormProps> = ({
       return;
     }
 
-    // Validate badges: each must have icon + title
-    const invalidBadge = formData.trustBadges.find(
-      (b) => !b.icon || !b.title.trim(),
-    );
-    if (invalidBadge) {
-      setSubmitStatus({
-        success: false,
-        message: "Each trust badge needs an icon and a title",
-        loading: false,
-      });
-      return;
-    }
-
-    // Validate optional badge links (shared validator — same one the
-    // schema uses, so client & server agree)
-    const invalidLinkBadge = formData.trustBadges.find(
-      (b) => b.link && b.link.trim() && !isValidBadgeLink(b.link.trim()),
-    );
-    if (invalidLinkBadge) {
-      setSubmitStatus({
-        success: false,
-        message: `Badge "${
-          invalidLinkBadge.title || "unnamed"
-        }": link must be a valid URL or start with /`,
-        loading: false,
-      });
-      return;
-    }
-
     setSubmitStatus({ success: false, message: "", loading: true });
 
     const data = new FormData();
@@ -180,8 +151,8 @@ const HeroForm: React.FC<HeroFormProps> = ({
     data.append("description", formData.description);
     data.append("cta_text", formData.cta_text);
     data.append("cta_link", formData.cta_link);
+    data.append("imagePosition", formData.imagePosition);
     data.append("imageUrl", files[0]);
-    data.append("trustBadges", JSON.stringify(formData.trustBadges));
 
     try {
       let result;
@@ -212,7 +183,7 @@ const HeroForm: React.FC<HeroFormProps> = ({
             description: "",
             cta_text: "",
             cta_link: "",
-            trustBadges: [],
+            imagePosition: "behind",
           });
           setFiles([]);
         }
@@ -347,31 +318,30 @@ const HeroForm: React.FC<HeroFormProps> = ({
           />
         </div>
 
-        {/* ---------- Trust Badges Section ---------- */}
-        <div className="border-t pt-6">
-          <div className="mb-4">
-            <h3 className="text-lg font-semibold text-gray-700 mb-2">
-              Trust Badges
-            </h3>
-            <p className="text-sm text-gray-500">
-              Select reusable badges from the library, reorder them, or add
-              ad-hoc badges just for this hero. Up to 5 badges.
-            </p>
-            <p className="text-sm text-gray-500 mt-1">
-              <strong>Popup Text</strong> makes the badge open a dialog. If{" "}
-              <strong>Link</strong> is also set, it appears inside that dialog.
-              With only a <strong>Link</strong>, the badge navigates directly.
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+          <div>
+            <label
+              htmlFor="imagePosition"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Image position
+            </label>
+            <select
+              id="imagePosition"
+              name="imagePosition"
+              value={formData.imagePosition}
+              onChange={handleInputChange}
+              className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="behind">Behind the overlay</option>
+              <option value="above">Above the overlay</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-500">
+              Controls whether the hero image sits behind or above the
+              right-side overlay.
             </p>
           </div>
-
-          <BadgePicker
-            value={formData.trustBadges}
-            onChange={(next) =>
-              setFormData((prev) => ({ ...prev, trustBadges: next }))
-            }
-            max={5}
-            disabled={submitStatus.loading}
-          />
         </div>
 
         <div className="flex justify-end space-x-4 pt-4">
