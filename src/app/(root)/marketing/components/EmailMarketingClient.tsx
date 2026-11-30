@@ -1,4 +1,4 @@
-// app/marketing/email_marketing/EmailMarketingClient.tsx
+// app/marketing/email_sms/EmailMarketingClient.tsx
 "use client";
 
 import { useState, useTransition } from "react";
@@ -180,13 +180,13 @@ export function EmailMarketingClient({
         </div>
         <div className="flex items-center gap-2">
           <Link
-            href="/marketing/email_marketing/suscribers"
+            href="/marketing/email_sms/suscribers"
             className="rounded-lg border border-border bg-background px-4 py-2.5 text-[14px] font-medium text-foreground transition hover:bg-muted"
           >
             Subscribers
           </Link>
           <Link
-            href="/marketing/email_marketing/campaigns/create"
+            href="/marketing/email_sms/campaigns/create"
             className="rounded-lg bg-primary px-4 py-2.5 text-[14px] font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             New campaign
@@ -248,7 +248,7 @@ export function EmailMarketingClient({
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <Link
-                          href={`/marketing/email_marketing/templates/${t._id}`}
+                          href={`/marketing/email_sms/templates/${t._id}`}
                           className="text-[13px] font-medium text-primary hover:underline"
                         >
                           Edit
@@ -279,7 +279,7 @@ export function EmailMarketingClient({
               </div>
               {campaignsTotal > campaigns.length && (
                 <Link
-                  href="/marketing/email_marketing/campaigns"
+                  href="/marketing/email_sms/campaigns"
                   className="text-[13px] font-medium text-primary hover:underline"
                 >
                   View all
@@ -306,7 +306,7 @@ export function EmailMarketingClient({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
-                            href={`/marketing/email_marketing/campaigns/${c._id}`}
+                            href={`/marketing/email_sms/campaigns/${c._id}`}
                             className="truncate text-[14px] font-medium text-foreground hover:underline"
                           >
                             {c.name}

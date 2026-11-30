@@ -7,7 +7,7 @@ const marketingLinks = [
   { name: "Promotions", href: "/marketing/promotions" },
   { name: "Promotion Type", href: "/marketing/promotions/types" },
   { name: "Properties", href: "/marketing/promotions/properties" },
-  { name: "Email Campaigns", href: "/marketing/email_marketing" },
+  { name: "Email Campaigns", href: "/marketing/email_sms" },
   { name: "SEO", href: "/marketing/seo" },
 ];
 
