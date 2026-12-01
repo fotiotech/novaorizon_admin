@@ -70,6 +70,7 @@ interface Product {
     cartAdds?: number;
     purchases?: number;
     likes?: number;
+    shares?: number;
     revenue?: number;
     wishlistCount?: number;
     lastEventAt?: string;
@@ -1516,6 +1517,8 @@ export default function ProductsPage() {
                 ["Purchases", statsTarget.stats?.purchases],
                 ["Likes", statsTarget.stats?.likes],
                 ["Wishlist", statsTarget.stats?.wishlistCount],
+                ["Shares", statsTarget.stats?.shares],
+                ["Revenue", statsTarget.stats?.revenue],
                 ["Rating", statsTarget.ratingCount ? `${Number(statsTarget.ratingAverage ?? 0).toFixed(1)} (${statsTarget.ratingCount})` : "—"],
               ].map(([label, value]) => (
                 <div key={String(label)} className="rounded-lg bg-muted/50 p-3">
