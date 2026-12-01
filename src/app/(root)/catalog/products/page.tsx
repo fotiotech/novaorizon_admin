@@ -33,6 +33,7 @@ import {
   Inventory2,
   Inventory,
   ToggleOn,
+  Insights,
 } from "@mui/icons-material";
 import { useDebouncedCallback } from "use-debounce";
 import { ConfirmDialog } from "@/components/ux/ConfirmDialog";
@@ -55,6 +56,24 @@ interface Product {
   tags: string[];
   status: "draft" | "active" | "inactive" | string | { value?: string } | null;
   createdAt: string;
+  isFeatured?: boolean;
+  isBestseller?: boolean;
+  bestsellerRank?: number;
+  isTrending?: boolean;
+  trendingRank?: number;
+  newArrival?: boolean;
+  metricsUpdatedAt?: string;
+  ratingAverage?: number;
+  ratingCount?: number;
+  stats?: {
+    views?: number;
+    cartAdds?: number;
+    purchases?: number;
+    likes?: number;
+    revenue?: number;
+    wishlistCount?: number;
+    lastEventAt?: string;
+  };
 }
 
 interface FilterOptions {
@@ -274,6 +293,7 @@ export default function ProductsPage() {
   const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   const [quantityTarget, setQuantityTarget] = useState<Product | null>(null);
+  const [statsTarget, setStatsTarget] = useState<Product | null>(null);
   const [newQuantity, setNewQuantity] = useState<string>("");
   const [isSavingQuantity, setIsSavingQuantity] = useState(false);
 
@@ -672,6 +692,12 @@ export default function ProductsPage() {
       label: "Update quantity",
       icon: <Inventory fontSize="small" />,
       onClick: () => openQuantityEditor(product),
+    },
+    {
+      key: "stats",
+      label: "View stats",
+      icon: <Insights fontSize="small" />,
+      onClick: () => setStatsTarget(product),
     },
     {
       key: "delete",
@@ -1448,6 +1474,95 @@ export default function ProductsPage() {
                 {isSavingQuantity ? "Saving…" : "Save"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* View stats dialog */}
+      {statsTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={() => setStatsTarget(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full rounded-t-2xl bg-card p-4 text-card-foreground sm:max-w-lg sm:rounded-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold tracking-tight">
+                  Marketing stats
+                </h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {statsTarget.name || "This product"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatsTarget(null)}
+                className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                aria-label="Close"
+              >
+                <Close fontSize="small" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[
+                ["Views", statsTarget.stats?.views],
+                ["Cart adds", statsTarget.stats?.cartAdds],
+                ["Purchases", statsTarget.stats?.purchases],
+                ["Likes", statsTarget.stats?.likes],
+                ["Wishlist", statsTarget.stats?.wishlistCount],
+                ["Rating", statsTarget.ratingCount ? `${Number(statsTarget.ratingAverage ?? 0).toFixed(1)} (${statsTarget.ratingCount})` : "—"],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="rounded-lg bg-muted/50 p-3">
+                  <p className="text-[11px] text-muted-foreground">{label}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-foreground">
+                    {value == null ? "—" : String(value)}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Enabled flags
+              </h4>
+              <div className="space-y-1.5">
+                {[
+                  ["Featured", !!statsTarget.isFeatured, ""],
+                  ["Bestseller", !!statsTarget.isBestseller, statsTarget.bestsellerRank ? `Rank #${statsTarget.bestsellerRank}` : ""],
+                  ["Trending", !!statsTarget.isTrending, statsTarget.trendingRank ? `Rank #${statsTarget.trendingRank}` : ""],
+                  ["New arrival", !!statsTarget.newArrival, ""],
+                ].map(([label, enabled, detail]) => (
+                  <div
+                    key={String(label)}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
+                  >
+                    <span className="text-sm text-foreground">{label}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        enabled
+                          ? "bg-emerald-500/10 text-emerald-600"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {enabled ? `Enabled${detail ? ` · ${detail}` : ""}` : "Disabled"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <p className="mt-4 text-[11px] text-muted-foreground">
+              Last metrics update:{" "}
+              {statsTarget.metricsUpdatedAt
+                ? new Date(statsTarget.metricsUpdatedAt).toLocaleString()
+                : "—"}
+            </p>
           </div>
         </div>
       )}

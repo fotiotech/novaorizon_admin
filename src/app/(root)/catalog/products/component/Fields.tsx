@@ -13,6 +13,7 @@ import Select, { MultiValue } from "react-select";
 import FilesUploader from "../../../../../components/FilesUploader";
 import { getBrands } from "@/lib/api/brand";
 import { getCarriers } from "@/lib/api/carrier";
+import { listCategories } from "@/lib/api/category";
 import { Brand } from "@/constant/types";
 import RichTextEditorWrapper from "./RichTextEditorWrapper";
 import { BottomSheet } from "@/components/ux/DescBottomSheet";
@@ -65,6 +66,97 @@ const isTagsCode = (code: string): boolean => {
     .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
     .toLowerCase();
   return normalized === "tags";
+};
+
+// ------------------------------------------------------------------
+// Category picker
+// ------------------------------------------------------------------
+const CategoryField: React.FC<{
+  field: unknown;
+  name?: string;
+  isRequired?: boolean;
+  handleAttributeChange: (code: string, value: any) => void;
+}> = ({ field, name, isRequired, handleAttributeChange }) => {
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    listCategories()
+      .then((rows) => {
+        if (active) setCategories(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (active) setCategories([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const options = useMemo(() => {
+    const out: { value: string; label: string }[] = [];
+    const walk = (nodes: any[], depth = 0) => {
+      for (const node of nodes || []) {
+        if (!node?._id) continue;
+        out.push({
+          value: String(node._id),
+          label: `${"— ".repeat(depth)}${node.name || "Unnamed category"}`,
+        });
+        walk(node.children || [], depth + 1);
+      }
+    };
+    walk(categories);
+    return out;
+  }, [categories]);
+
+  const selectedId = useMemo(() => {
+    const raw =
+      typeof field === "object" && field !== null
+        ? (field as any)._id ?? (field as any).id ?? (field as any).value
+        : field;
+    return raw ? String(raw) : "";
+  }, [field]);
+
+  const selected =
+    options.find((option) => option.value === selectedId) ??
+    (selectedId
+      ? {
+          value: selectedId,
+          label:
+            (typeof field === "object" && field !== null
+              ? (field as any).name
+              : null) || selectedId,
+        }
+      : null);
+
+  const floated = !!selected || focused;
+
+  return (
+    <div className="relative">
+      <Select
+        {...PORTAL_PROPS}
+        options={options}
+        value={selected}
+        onChange={(option) =>
+          handleAttributeChange("categoryId", option?.value ?? null)
+        }
+        styles={selectStyles(floated)}
+        classNamePrefix="react-select"
+        placeholder=" "
+        isLoading={loading}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      />
+      <FloatingLabel floated={floated} required={isRequired}>
+        {name || "Category"}
+      </FloatingLabel>
+    </div>
+  );
 };
 
 // ------------------------------------------------------------------
@@ -622,6 +714,17 @@ const Fields: React.FC<FieldProps> = React.memo(
       (type === "textarea" && code !== "description");
 
     const renderField = () => {
+      if (code === "categoryId") {
+        return (
+          <CategoryField
+            field={field}
+            name={name}
+            isRequired={isRequired}
+            handleAttributeChange={handleAttributeChange}
+          />
+        );
+      }
+
       // `tags` is special-cased: even if the admin configures it as `text`,
       // we always store an array of strings. Types that already produce
       // arrays (`multi-select`, `checkbox`) fall through to their handlers.

@@ -36,7 +36,6 @@ import {
 
 import { AttributeField } from "@/app/(root)/catalog/products/component/AttributeFields";
 import ManageRelatedProduct from "./ManageRelatedProduct";
-import { ProductMerchandisingPanel } from "./ProductMerchandisingPanel";
 import { ProductOffersSection } from "./ProductOffersSection";
 import VariantsManager from "@/app/(root)/catalog/products/component/variants/VariantOption";
 import { isValidBarcode } from "@/app/lib/products/barcode";
@@ -136,6 +135,22 @@ const normalizeCode = (code?: string): string => {
   return code.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase());
 };
 
+const isEnabledFlag = (value: unknown): boolean => {
+  if (value === true || value === 1) return true;
+  if (typeof value !== "string") return false;
+  return ["true", "1", "yes", "on"].includes(value.trim().toLowerCase());
+};
+
+const RELATIONSHIP_ATTR_CODES = new Set(["relatedProducts", "relationshipType"]);
+
+const isRelationshipAttribute = (attr: { code?: string }) =>
+  RELATIONSHIP_ATTR_CODES.has(normalizeCode(attr.code));
+
+const groupHasRelationshipAttributes = (group: GroupNode): boolean =>
+  normalizeCode(group.code) === "productRelationships" ||
+  group.attributes.some(isRelationshipAttribute) ||
+  (group.children || []).some(groupHasRelationshipAttributes);
+
 const toScalarId = (value: any): string | null => {
   if (!value) return null;
   if (typeof value === "string") return value;
@@ -198,8 +213,8 @@ function getGroupRelevantKeys(group: GroupNode): string[] {
   const keys: string[] = [];
   group.attributes.forEach((attr) => keys.push(normalizeCode(attr.code)));
   group.children.forEach((child) => keys.push(...getGroupRelevantKeys(child)));
-  if (normalizeCode(group.code) === "productRelationships") {
-    keys.push("relatedProducts");
+  if (groupHasRelationshipAttributes(group)) {
+    keys.push("relatedProducts", "relationshipType");
   }
   if (normalizeCode(group.code) === "variantThemes") {
     keys.push("variants", "variantThemes", "variantValues", "hasVariants");
@@ -303,6 +318,7 @@ const GroupRenderer = memo(
     const { id, code, name, attributes, children } = group;
     const groupErrors = validationErrors[id] || [];
     const normalizedCode = normalizeCode(code);
+    const relationshipAttributes = attributes.filter(isRelationshipAttribute);
 
     if (normalizedCode === "productRelationships") {
       return (
@@ -336,7 +352,15 @@ const GroupRenderer = memo(
       <section key={id} className="mb-4">
         <h2 className="mb-2 text-sm font-semibold text-foreground">{name}</h2>
         <div className="flex flex-col gap-2.5">
-          {attributes.map((a) => {
+          {relationshipAttributes.length > 0 && (
+            <ManageRelatedProduct
+              id={productId}
+              product={productData}
+              attribute={relationshipAttributes}
+              onUpdate={handleChange}
+            />
+          )}
+          {attributes.filter((a) => !isRelationshipAttribute(a)).map((a) => {
             // Intercept the "promotions" attribute and render the
             // promotion picker instead of a generic AttributeField.
             if (promotionAttributeId && a.id === promotionAttributeId) {
@@ -603,10 +627,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
           );
         }
 
-        if (typeof data.hasVariants !== "boolean") {
-          data.hasVariants =
-            Array.isArray(data.variants) && data.variants.length > 0;
-        }
+        data.hasVariants =
+          isEnabledFlag(data.hasVariants) ||
+          (Array.isArray(data.variants) && data.variants.length > 0);
 
         setProductData(data);
       } catch (err) {
@@ -633,69 +656,17 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
         const sets = await fetchCategoryAttributeSets(productData.categoryId);
 
-        // Product relationships can be mapped from any set. Pull the group out
-        // of its set so the section always renders, regardless of set role.
-        const relationshipGroups: GroupNode[] = [];
         const sortedSets: AttributeSetStep[] = [...sets]
           .map((s) => ({
             id: s.id,
             title: s.title,
             code: s.code,
             sortOrder: typeof s.sortOrder === "number" ? s.sortOrder : 0,
-            groups: (s.groups as GroupNode[]).filter((group) => {
-              if (normalizeCode(group.code) === "productRelationships") {
-                relationshipGroups.push(group);
-                return false;
-              }
-              return true;
-            }),
+            groups: s.groups as GroupNode[],
           }))
           // Every set configured on the category feeds the wizard, in the
           // order configured on the category.
           .sort((a, b) => a.sortOrder - b.sortOrder);
-
-        sortedSets.push({
-          id: "__relationships__",
-          title: "Relationships",
-          code: "relationships",
-          sortOrder: 900,
-          groups:
-            relationshipGroups.length > 0
-              ? relationshipGroups
-              : [
-                  {
-                    id: "__relationships_fallback__",
-                    code: "productRelationships",
-                    name: "Relationships",
-                    parentId: null,
-                    sortOrder: 0,
-                    children: [],
-                    attributes: [
-                      {
-                        id: "__related_products__",
-                        code: "relatedProducts",
-                        name: "Related products",
-                        type: "text",
-                        options: [],
-                        sortOrder: 0,
-                      },
-                      {
-                        id: "__relationship_type__",
-                        code: "relationType",
-                        name: "Relationship type",
-                        type: "select",
-                        options: [
-                          "related",
-                          "upsell",
-                          "cross_sell",
-                          "accessory",
-                        ],
-                        sortOrder: 1,
-                      },
-                    ],
-                  },
-                ],
-        });
 
         setSteps(sortedSets);
         setCurrentStep(0);
@@ -727,7 +698,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
   // ================================================================== //
   // Variants — group-code driven                                       //
   // ================================================================== //
-  const hasVariants = productData.hasVariants === true;
+  const hasVariants = isEnabledFlag(productData.hasVariants);
 
   const variantThemesGroup = useMemo(
     () => findGroupInSteps(steps, "variantThemes"),
@@ -1119,6 +1090,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
       delete payload.Id;
       delete payload.id;
 
+      payload.hasVariants = hasVariants;
+
       if (!hasVariants) {
         delete payload.variants;
         delete payload.variantThemes;
@@ -1240,13 +1213,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
   }
 
   const activeStep = renderSteps[currentStep];
-  const activeStepHasStats =
-    activeStep?.kind === "attributes" &&
-    activeStep.groups.some(
-      (group) =>
-        normalizeCode(group.code) === "stats" ||
-        group.attributes.some((attr) => normalizeCode(attr.code) === "stats"),
-    );
   const isOffersGroup = (group: GroupNode) => {
     const code = normalizeCode(group.code).toLowerCase();
     if (code === "offers" || code === "offerids") return true;
@@ -1348,14 +1314,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   />
                 ) : (
                   <div className="space-y-4">
-                    {activeStepHasStats && (
-                      <ProductMerchandisingPanel
-                        productData={productData}
-                        onChange={(patch) =>
-                          setProductData((prev) => ({ ...prev, ...patch }))
-                        }
-                      />
-                    )}
                     {activeStepHasOffers && (
                       <ProductOffersSection
                         productId={
