@@ -23,7 +23,16 @@ const EVENT_META: Record<
   cart_add: { label: "Added to cart", emoji: "🛒", dot: "bg-amber-500" },
   purchase: { label: "Purchased", emoji: "💰", dot: "bg-emerald-500" },
   like: { label: "Liked", emoji: "❤️", dot: "bg-pink-500" },
+  unlike: { label: "Unliked", emoji: "💔", dot: "bg-rose-400" },
+  share: { label: "Shared", emoji: "↗️", dot: "bg-violet-500" },
 };
+
+const eventMeta = (type: LiveEvent["eventType"]) =>
+  EVENT_META[type] ?? {
+    label: type,
+    emoji: "•",
+    dot: "bg-muted-foreground",
+  };
 
 interface Props {
   initialEvents?: LiveEvent[];
@@ -32,13 +41,18 @@ interface Props {
 
 // ─── Main component ───────────────────────────────────────
 export function LiveDashboard({ initialEvents = [], initialHot = [] }: Props) {
-  const { events, status } = useLiveEvents(BUFFER_SIZE, initialEvents);
+  const { events, status, clockOffset } = useLiveEvents(
+    BUFFER_SIZE,
+    initialEvents,
+  );
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 5000);
+    const tick = () => setNow(Date.now() + clockOffset);
+    tick();
+    const id = setInterval(tick, 5000);
     return () => clearInterval(id);
-  }, []);
+  }, [clockOffset]);
 
   const activeUsers = useMemo(() => {
     const set = new Set<string>();
@@ -94,7 +108,7 @@ export function LiveDashboard({ initialEvents = [], initialHot = [] }: Props) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <ActivityFeed events={events} />
+          <ActivityFeed events={events} clockOffset={clockOffset} />
         </div>
         <div className="space-y-4">
           <VisitorHistory />
@@ -168,8 +182,19 @@ function Stat({
   );
 }
 
-function ActivityFeed({ events }: { events: LiveEvent[] }) {
-  const recent = [...events].reverse().slice(0, 60);
+function ActivityFeed({
+  events,
+  clockOffset,
+}: {
+  events: LiveEvent[];
+  clockOffset: number;
+}) {
+  const recent = [...events]
+    .sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    )
+    .slice(0, 60);
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
@@ -185,7 +210,7 @@ function ActivityFeed({ events }: { events: LiveEvent[] }) {
       ) : (
         <ul className="max-h-[640px] divide-y divide-border/60 overflow-y-auto">
           {recent.map((e) => (
-            <ActivityRow key={e._id} event={e} />
+            <ActivityRow key={e._id} event={e} clockOffset={clockOffset} />
           ))}
         </ul>
       )}
@@ -193,8 +218,14 @@ function ActivityFeed({ events }: { events: LiveEvent[] }) {
   );
 }
 
-function ActivityRow({ event: e }: { event: LiveEvent }) {
-  const meta = EVENT_META[e.eventType];
+function ActivityRow({
+  event: e,
+  clockOffset,
+}: {
+  event: LiveEvent;
+  clockOffset: number;
+}) {
+  const meta = eventMeta(e.eventType);
 
   const title =
     e.product?.title ??
@@ -230,7 +261,7 @@ function ActivityRow({ event: e }: { event: LiveEvent }) {
         <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
           <span>{meta.label}</span>
           <span className="text-muted-foreground/40">·</span>
-          <span>{formatRelative(e.timestamp)}</span>
+          <span>{formatRelative(e.timestamp, clockOffset)}</span>
           {subtitle && (
             <>
               <span className="text-muted-foreground/40">·</span>
@@ -266,7 +297,7 @@ function EventBreakdown({
           <p className="text-xs text-muted-foreground">No events yet.</p>
         )}
         {breakdown.map(({ type, count, pct }) => {
-          const meta = EVENT_META[type];
+          const meta = eventMeta(type);
           return (
             <div key={type}>
               <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -293,8 +324,11 @@ function EventBreakdown({
 //  Utils
 // ─────────────────────────────────────────────────────────
 
-function formatRelative(ts: string): string {
-  const diff = Date.now() - new Date(ts).getTime();
+function formatRelative(ts: string, clockOffset = 0): string {
+  const then = new Date(ts).getTime();
+  if (!Number.isFinite(then)) return "—";
+  const diff = Date.now() + clockOffset - then;
+  if (diff < 0) return "just now";
   if (diff < 5_000) return "just now";
   if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`;
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
