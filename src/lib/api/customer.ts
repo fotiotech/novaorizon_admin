@@ -47,6 +47,23 @@ export async function getAllCustomers(options?: {
   }
 }
 
+export async function getCustomerDetail(
+  customerId: string,
+): Promise<{ success: boolean; customer?: any; error?: string }> {
+  try {
+    const res = await api.get<{ data: any }>(
+      `/customers/${encodeURIComponent(customerId)}`,
+    );
+    return { success: true, customer: res.data?.data };
+  } catch (error: any) {
+    console.error("Error fetching customer detail:", error);
+    return {
+      success: false,
+      error: error?.response?.data?.error ?? error?.message,
+    };
+  }
+}
+
 export async function deleteCustomer(
   customerId: string,
 ): Promise<{ success: boolean; error?: string }> {
