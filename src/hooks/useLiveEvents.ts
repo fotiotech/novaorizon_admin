@@ -26,7 +26,14 @@ export interface LiveEvent {
   _id: string;
   userId: string;
   itemId: string | null;
-  eventType: "view" | "cart_add" | "purchase" | "like" | "page_view";
+  eventType:
+    | "view"
+    | "cart_add"
+    | "purchase"
+    | "like"
+    | "unlike"
+    | "share"
+    | "page_view";
   score: number;
   metadata?: Record<string, any>;
   timestamp: string;
@@ -66,6 +73,7 @@ export function useLiveEvents(max = 200, initial: LiveEvent[] = []) {
   // successful poll, so the UI doesn't show "Live" before we've talked
   // to the server once.
   const [status, setStatus] = useState<ConnectionState>("connecting");
+  const [clockOffset, setClockOffset] = useState(0);
   const lastCheckRef = useRef<number>(Date.now() - INITIAL_WINDOW_MS);
   const lastReconcileRef = useRef<number>(0);
   const seenIdsRef = useRef<Set<string>>(new Set(initial.map((e) => e._id)));
@@ -103,7 +111,9 @@ export function useLiveEvents(max = 200, initial: LiveEvent[] = []) {
 
         const fresh = res.data.data ?? [];
         // Cursor comes from the server, never the browser clock.
-        lastCheckRef.current = res.data.serverTime ?? Date.now();
+        const serverTime = res.data.serverTime ?? Date.now();
+        lastCheckRef.current = serverTime;
+        setClockOffset(serverTime - Date.now());
         lastReconcileRef.current = Date.now();
 
         if (fresh.length > 0) {
@@ -189,5 +199,5 @@ export function useLiveEvents(max = 200, initial: LiveEvent[] = []) {
     };
   }, [max]);
 
-  return { events, status };
+  return { events, status, clockOffset };
 }
