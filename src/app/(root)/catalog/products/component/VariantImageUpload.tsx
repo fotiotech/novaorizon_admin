@@ -20,8 +20,16 @@ const VariantImageUploader: React.FC<VariantImageUploaderProps> = React.memo(
     const safeInitialFiles = Array.isArray(initialFiles) ? initialFiles : [];
 
     const subfolder = `variants/variant-${index}/${fieldCode}`;
-    const { files, loading, addFiles, removeFile, progressByName } =
-      useFileUploader(productId, safeInitialFiles, subfolder);
+    const {
+      files,
+      loading,
+      addFiles,
+      removeFile,
+      progressByName,
+      failedFiles,
+      retryFailed,
+      clearFailed,
+    } = useFileUploader(productId, safeInitialFiles, subfolder);
 
     const cbRef = useRef(handleVariantChange);
     useEffect(() => {
@@ -37,14 +45,31 @@ const VariantImageUploader: React.FC<VariantImageUploaderProps> = React.memo(
     };
 
     return (
-      <FilesUploader
-        compact
-        files={files}
-        loading={loading}
-        addFiles={addFiles}
-        onRemove={handleRemove}
-        progressByName={progressByName}
-      />
+      <div className="space-y-1">
+        <FilesUploader
+          compact
+          files={files}
+          loading={loading}
+          addFiles={addFiles}
+          onRemove={handleRemove}
+          progressByName={progressByName}
+        />
+        {failedFiles.length > 0 && (
+          <div className="rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive">
+            <p>{failedFiles[0].error}</p>
+            <button
+              type="button"
+              onClick={() => {
+                clearFailed();
+                retryFailed();
+              }}
+              className="mt-1 font-medium underline"
+            >
+              Retry upload
+            </button>
+          </div>
+        )}
+      </div>
     );
   },
 );
