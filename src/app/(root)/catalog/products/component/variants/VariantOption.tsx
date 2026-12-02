@@ -333,8 +333,24 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
 
     // ---------------------------------------------------------------------
     // Regenerator — with POSITIONAL PATCHING for legacy variants
+    //
+    // Only run when the theme configuration changes. Running this on every
+    // product edit (e.g. typing a variant price) rebuilds the rows and steals
+    // focus/value from the inputs.
     // ---------------------------------------------------------------------
+    const generationSignature = useMemo(
+      () =>
+        JSON.stringify({
+          themes: selectedThemeCodes,
+          values: selectedThemeCodes.map((code) => savedValues[code] || []),
+        }),
+      [selectedThemeCodes, savedValues],
+    );
+    const lastGenerationRef = useRef<string>("");
+
     useEffect(() => {
+      if (generationSignature === lastGenerationRef.current) return;
+      lastGenerationRef.current = generationSignature;
       if (selectedThemeCodes.length === 0) return;
       const valueArrays = selectedThemeCodes.map((c) => savedValues[c] || []);
       if (valueArrays.some((a) => a.length === 0)) return;
@@ -395,13 +411,8 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       });
 
       onUpdate("variants", nextVariants);
-    }, [
-      selectedThemeCodes,
-      savedValues,
-      savedVariants,
-      allVariantFields,
-      onUpdate,
-    ]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [generationSignature, onUpdate]);
 
     // ---- Refs for debounced / race-free writes -------------------------
     const savedValuesRef = useRef(savedValues);
