@@ -88,6 +88,48 @@ const INPUT_SM =
   "w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground shadow-sm transition placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40";
 const LABEL_CLASS = "mb-1.5 block text-xs font-medium text-muted-foreground";
 
+function VariantFieldInput({
+  value,
+  type,
+  onCommit,
+}: {
+  value: string | number | undefined;
+  type: string;
+  onCommit: (next: string | number) => void;
+}) {
+  const external = value === undefined || value === null ? "" : String(value);
+  const [draft, setDraft] = useState(external);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current && draft !== external) setDraft(external);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [external]);
+
+  return (
+    <input
+      type={type === "number" ? "number" : "text"}
+      className={INPUT_SM}
+      value={draft}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        if (type === "number" && draft.trim() === "") {
+          setDraft("0");
+          onCommit(0);
+        }
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        onCommit(type === "number" ? (next === "" ? 0 : Number(next)) : next);
+      }}
+    />
+  );
+}
+
 const SELECT_STYLES = {
   control: (provided: any, state: any) => ({
     ...provided,
@@ -499,18 +541,12 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         switch (field.type) {
           case "number":
             return (
-              <input
-                type="number"
-                className={INPUT_SM}
+              <VariantFieldInput
                 value={value as any}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  handleVariantChange(
-                    index,
-                    fieldCode,
-                    v === "" ? 0 : Number(v),
-                  );
-                }}
+                type="number"
+                onCommit={(next) =>
+                  handleVariantChange(index, fieldCode, next)
+                }
               />
             );
           case "select":
@@ -547,12 +583,11 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
           }
           default:
             return (
-              <input
-                type="text"
-                className={INPUT_SM}
+              <VariantFieldInput
                 value={value as any}
-                onChange={(e) =>
-                  handleVariantChange(index, field.code, e.target.value)
+                type="text"
+                onCommit={(next) =>
+                  handleVariantChange(index, fieldCode, next)
                 }
               />
             );
