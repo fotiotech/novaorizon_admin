@@ -41,6 +41,7 @@ const FilesUploader: React.FC<FilesUploaderProps> = ({
   const fileArray = Array.isArray(files) ? files : [];
   const [isModalOpen, setIsModalOpen] = useState(false);
   const modalInputRef = useRef<HTMLInputElement>(null);
+  const compactInputRef = useRef<HTMLInputElement>(null);
 
   const totalOnDiskOrInFlight = fileArray.length + inFlightUploads.length;
   const atMax = maxFiles != null && totalOnDiskOrInFlight >= maxFiles;
@@ -201,7 +202,7 @@ const FilesUploader: React.FC<FilesUploaderProps> = ({
       return (
         <button
           type="button"
-          onClick={open}
+          onClick={() => compactInputRef.current?.click()}
           title="Add images"
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-border bg-card/60 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/5 hover:text-primary"
         >
@@ -372,6 +373,14 @@ const FilesUploader: React.FC<FilesUploaderProps> = ({
     return (
       <>
         {renderCompactTrigger()}
+        <input
+          ref={compactInputRef}
+          type="file"
+          accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
+          multiple={!maxFiles || maxFiles > 1}
+          className="hidden"
+          onChange={handleModalAdd}
+        />
         {modal}
       </>
     );

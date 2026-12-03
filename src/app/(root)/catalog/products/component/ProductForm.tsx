@@ -216,15 +216,13 @@ function getGroupRelevantKeys(group: GroupNode): string[] {
   if (groupHasRelationshipAttributes(group)) {
     keys.push("relatedProducts", "relationshipType");
   }
-  if (normalizeCode(group.code) === "variantThemes") {
-    keys.push("variants", "variantThemes", "variantValues", "hasVariants");
-  }
   return keys;
 }
 
 function stripVariantGroups(
   groups: GroupNode[],
   hasVariants = false,
+  variantThemeCodes: Set<string> = new Set(),
 ): GroupNode[] {
   return groups
     .filter((g) => {
@@ -241,10 +239,17 @@ function stripVariantGroups(
       // step. Without variants they are ordinary product fields.
       attributes: hasVariants
         ? g.attributes.filter(
-            (a) => a.isVariant !== true && a.isVariantAttribute !== true,
+            (a) =>
+              a.isVariant !== true &&
+              a.isVariantAttribute !== true &&
+              !variantThemeCodes.has(normalizeCode(a.code)),
           )
         : g.attributes,
-      children: stripVariantGroups(g.children || [], hasVariants),
+      children: stripVariantGroups(
+        g.children || [],
+        hasVariants,
+        variantThemeCodes,
+      ),
     }))
     .filter((g) => g.attributes.length > 0 || g.children.length > 0);
 }
@@ -661,12 +666,17 @@ const ProductForm: React.FC<ProductFormProps> = ({
             id: s.id,
             title: s.title,
             code: s.code,
-            sortOrder: typeof s.sortOrder === "number" ? s.sortOrder : 0,
+            sortOrder: Number.isFinite(Number(s.sortOrder))
+              ? Number(s.sortOrder)
+              : 0,
             groups: s.groups as GroupNode[],
           }))
           // Every set configured on the category feeds the wizard, in the
           // order configured on the category.
-          .sort((a, b) => a.sortOrder - b.sortOrder);
+          .sort(
+            (a, b) =>
+              a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
+          );
 
         setSteps(sortedSets);
         setCurrentStep(0);
@@ -700,15 +710,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
   // ================================================================== //
   const hasVariants = isEnabledFlag(productData.hasVariants);
 
-  const variantThemesGroup = useMemo(
-    () => findGroupInSteps(steps, "variantThemes"),
-    [steps],
-  );
-  const variantFieldsGroup = useMemo(
-    () => findGroupInSteps(steps, "variantFields"),
-    [steps],
-  );
-
   const variantThemes = useMemo(() => {
     const seen = new Set<string>();
     const flagged: AttributeDetail[] = [];
@@ -716,6 +717,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
     const walk = (groups: GroupNode[]) => {
       for (const group of groups) {
         for (const attr of group.attributes ?? []) {
+          // Axis attributes use isVariant only. isVariantAttribute
+          // marks per-variant fields, not axes.
           if (attr.isVariant !== true) continue;
           const key = normalizeCode(attr.code);
           if (seen.has(key)) continue;
@@ -728,9 +731,35 @@ const ProductForm: React.FC<ProductFormProps> = ({
     // Variant axes are whatever the category sets flag as variant attributes.
     steps.forEach((step) => walk(step.groups));
 
-    if (flagged.length === 0) return variantThemesGroup?.attributes ?? [];
+    // Legacy products may already carry theme codes that no longer have an
+    // isVariant flag in the current category. Keep those editable rather than
+    // rendering a table with no theme controls.
+    const savedThemes = Array.isArray(productData.variantThemes)
+      ? productData.variantThemes
+      : [];
+    for (const rawCode of savedThemes) {
+      const code = normalizeCode(String(rawCode));
+      if (!code || seen.has(code)) continue;
+      const match = steps
+        .map((step) => findAttributeByCode(step.groups, code))
+        .find(Boolean);
+      seen.add(code);
+      flagged.push(
+        match ?? {
+          id: `legacy-theme-${code}`,
+          code,
+          name: code
+            .replace(/([A-Z])/g, " $1")
+            .replace(/^./, (c) => c.toUpperCase()),
+          type: "text",
+          options: [],
+          sortOrder: 0,
+        },
+      );
+    }
+
     return flagged;
-  }, [steps, variantThemesGroup]);
+  }, [steps, productData.variantThemes]);
 
   const inventoryGroup = useMemo(
     () => findGroupInSteps(steps, "inventory"),
@@ -776,13 +805,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
     };
     steps.forEach((step) => walk(step.groups));
 
-    // Backwards compatibility with the legacy `variantFields` group.
-    if (out.length === 0 && flagged === 0) {
-      (variantFieldsGroup?.attributes ?? []).forEach(add);
-    }
-
     return out;
-  }, [steps, inventoryGroup, variantFieldsGroup]);
+  }, [steps, inventoryGroup]);
 
   const hasVariantConfig = variantThemes.length > 0;
 
@@ -807,13 +831,20 @@ const ProductForm: React.FC<ProductFormProps> = ({
         id: step.id,
         title: step.title,
         sortOrder: step.sortOrder,
-        groups: stripVariantGroups(step.groups, hasVariants),
+        groups: stripVariantGroups(
+          step.groups,
+          hasVariants,
+          new Set(variantThemes.map((attr) => normalizeCode(attr.code))),
+        ),
       }))
       .filter((s) => s.groups.length > 0);
 
     const list: RenderStep[] = [...attributeSteps];
 
-    if (hasVariants && hasVariantConfig) {
+    // Keep the step mounted whenever variants are enabled. If no axes are
+    // configured yet, VariantsManager shows guidance instead of the step
+    // disappearing and shifting the wizard.
+    if (hasVariants) {
       list.push({
         kind: "variants",
         id: VARIANTS_STEP_ID,
@@ -822,8 +853,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
       });
     }
 
-    return list.sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [steps, hasVariants, hasVariantConfig]);
+    return list.sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
+    );
+  }, [steps, hasVariants, hasVariantConfig, variantThemes]);
 
   useEffect(() => {
     if (currentStep >= renderSteps.length && renderSteps.length > 0) {
@@ -870,6 +903,55 @@ const ProductForm: React.FC<ProductFormProps> = ({
       });
     }
   }, []);
+
+  // When variants are switched on (or a product with variants loads with no
+  // rows), seed one combination from the current product values. It represents
+  // the product as it exists before the user starts adding more combinations.
+  const hasVariantsRef = useRef(false);
+  useEffect(() => {
+    const wasEnabled = hasVariantsRef.current;
+    hasVariantsRef.current = hasVariants;
+    if (!hasVariants || wasEnabled) return;
+    if (Array.isArray(productData.variants) && productData.variants.length > 0) {
+      return;
+    }
+
+    const single: Record<string, any> = {};
+    let axisCount = 0;
+    variantThemes.forEach((attr) => {
+      const code = normalizeCode(attr.code);
+      const value = productData[code];
+      if (
+        code &&
+        value !== undefined &&
+        value !== null &&
+        String(value).trim() !== ""
+      ) {
+        single[code] = value;
+        axisCount += 1;
+      }
+    });
+    // If there are no axes yet, still create one row when there are
+    // per-variant fields so the user can edit them (images, sku, …).
+    if (axisCount === 0 && variantFields.length === 0) return;
+
+    variantFields.forEach((field) => {
+      const code = normalizeCode(field.code);
+      if (code && productData[code] !== undefined) {
+        single[code] = productData[code];
+      }
+    });
+
+    setProductData((prev) => {
+      if (Array.isArray(prev.variants) && prev.variants.length > 0) return prev;
+      return {
+        ...prev,
+        variants: [single],
+        variantThemes: variantThemes.map((attr) => normalizeCode(attr.code)),
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasVariants]);
 
   // ---------------- Validation ---------------- //
   const validateGroup = (group: GroupNode): string[] => {
