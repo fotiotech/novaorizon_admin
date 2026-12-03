@@ -193,9 +193,23 @@ const ImagePreviewGrid: React.FC<{ files: string[] }> = ({ files }) => {
 };
 
 const VariantsManager: React.FC<VariantsManagerProps> = memo(
-  ({ productId, product, attributes = [], onUpdate }) => {
-    // Variant fields are fixed built-ins; specifications only define axes.
-    const allVariantFields = builtInVariantFields;
+  ({ productId, product, attributes = [], variantFields = [], onUpdate }) => {
+    // Built-ins plus any category attributes flagged as variant fields.
+    const allVariantFields = useMemo(() => {
+      const map = new Map<string, Attribute>();
+      [...builtInVariantFields, ...variantFields].forEach((field) => {
+        const code = normalizeCode(field.code);
+        if (!code) return;
+        map.set(code, {
+          ...field,
+          code,
+          // The image field is always an uploader, even when the category
+          // property defines it as a text attribute.
+          type: code === "images" ? "file" : field.type,
+        });
+      });
+      return Array.from(map.values());
+    }, [variantFields]);
 
     // ---- Variants straight from the product (no local mirror) ----------
     const savedVariants = useMemo<any[]>(() => {
@@ -654,14 +668,14 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         {/* Variant table */}
         {hasVariants && (
           <>
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm">
+            <div className="max-w-full overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[1000px] table-auto text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     {selectedThemeCodes.map((code) => (
                       <th
                         key={code}
-                        className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                        className="min-w-[140px] whitespace-nowrap px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
                       >
                         <span className="capitalize">
                           {attributes.find(
@@ -673,7 +687,15 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                     {allVariantFields.map((field) => (
                       <th
                         key={field.code}
-                        className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                        className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                        style={{
+                          minWidth:
+                            field.code === "images"
+                              ? 190
+                              : field.type === "number"
+                                ? 130
+                                : 160,
+                        }}
                       >
                         {field.name || field.code}
                       </th>
@@ -693,7 +715,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                         {selectedThemeCodes.map((code) => (
                           <td
                             key={code}
-                            className="whitespace-nowrap px-3 py-2.5"
+                            className="whitespace-nowrap px-4 py-3"
                           >
                             <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
                               {(variant?.[code] as string) ?? "—"}
@@ -701,7 +723,18 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                           </td>
                         ))}
                         {allVariantFields.map((field) => (
-                          <td key={field.code} className="px-3 py-2.5">
+                          <td
+                            key={field.code}
+                            className="px-4 py-3"
+                            style={{
+                              minWidth:
+                                field.code === "images"
+                                  ? 190
+                                  : field.type === "number"
+                                    ? 130
+                                    : 160,
+                            }}
+                          >
                             {renderFieldInput(field, variant, index)}
                           </td>
                         ))}
