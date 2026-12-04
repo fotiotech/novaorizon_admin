@@ -757,14 +757,11 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                   }}
                 >
                   {draftVariants.map((variant, index) => {
-                    // Keep the row mounted while typing. Axis-value keys
-                    // remount the row whenever a field overlaps a theme,
-                    // which resets focus and the input draft.
+                    // Keep the row mounted while typing. Never key on an
+                    // editable field (sku, axis values): changing it would
+                    // remount the row and drop focus after every keystroke.
                     const rowKey =
-                      variant?.variantId ??
-                      variant?._id ??
-                      variant?.sku ??
-                      `row-${index}`;
+                      variant?.variantId ?? variant?._id ?? `row-${index}`;
                     return (
                       <tr
                         key={String(rowKey)}
