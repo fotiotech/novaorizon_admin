@@ -258,6 +258,14 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       return Array.isArray(product?.variants) ? product.variants : [];
     }, [product]);
 
+    // Local editing mirror. Parent updates (draft save, product reload,
+    // regeneration) must not replace the row while a field is focused.
+    const [draftVariants, setDraftVariants] = useState<any[]>(savedVariants);
+    const editingRef = useRef(false);
+    useEffect(() => {
+      if (!editingRef.current) setDraftVariants(savedVariants);
+    }, [savedVariants]);
+
     // ---- Theme codes: union of declared + inferred from variants -------
     const productThemes = useMemo<string[]>(() => {
       const raw = readProductValue(product, "variantThemes", "variant_themes");
@@ -466,6 +474,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         return variant;
       });
 
+      setDraftVariants(nextVariants);
       onUpdate("variants", nextVariants);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [generationSignature, onUpdate]);
@@ -529,6 +538,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
           i === index ? { ...v, [key]: value } : v,
         );
         savedVariantsRef.current = updated;
+        setDraftVariants(updated);
         onUpdate("variants", updated);
       },
       [onUpdate],
@@ -610,7 +620,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       [themeOptions, selectedThemeCodes],
     );
 
-    const hasVariants = savedVariants.length > 0;
+    const hasVariants = draftVariants.length > 0;
     const hasThemes = attributes.length > 0 || selectedThemeCodes.length > 0;
 
     if (!hasThemes && !hasVariants) {
@@ -737,14 +747,27 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
-                  {savedVariants.map((variant, index) => {
-                    const rowKey = selectedThemeCodes
-                      .map((code) => variant?.[code] as string)
-                      .join("|");
+                <tbody
+                  className="divide-y divide-border"
+                  onFocusCapture={() => {
+                    editingRef.current = true;
+                  }}
+                  onBlurCapture={() => {
+                    editingRef.current = false;
+                  }}
+                >
+                  {draftVariants.map((variant, index) => {
+                    // Keep the row mounted while typing. Axis-value keys
+                    // remount the row whenever a field overlaps a theme,
+                    // which resets focus and the input draft.
+                    const rowKey =
+                      variant?.variantId ??
+                      variant?._id ??
+                      variant?.sku ??
+                      `row-${index}`;
                     return (
                       <tr
-                        key={`${rowKey}-${index}`}
+                        key={String(rowKey)}
                         className="transition-colors hover:bg-muted/30"
                       >
                         {selectedThemeCodes.map((code) => (
@@ -790,12 +813,12 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                   </span>
                 </div>
                 <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  {savedVariants.length}{" "}
-                  {savedVariants.length === 1 ? "variant" : "variants"}
+                  {draftVariants.length}{" "}
+                  {draftVariants.length === 1 ? "variant" : "variants"}
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {savedVariants.map((v, idx) => {
+                {draftVariants.map((v, idx) => {
                   const label = selectedThemeCodes
                     .map((code) => v?.[code] as string)
                     .join(" · ");
