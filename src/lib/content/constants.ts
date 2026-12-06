@@ -36,6 +36,7 @@ export type BlockRefModel = (typeof BLOCK_REF_MODELS)[number];
 export const BLOCK_DISPLAYS = [
   "grid",
   "carousel",
+  "carousel-tabs",
   "list",
   "hero",
   "slides",
