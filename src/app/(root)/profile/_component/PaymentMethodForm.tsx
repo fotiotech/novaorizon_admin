@@ -200,6 +200,7 @@ export default function PaymentMethodForm({
               <option value="">Select operator</option>
               <option value="MTN">MTN</option>
               <option value="Orange">Orange</option>
+              <option value="Express Union">Express Union</option>
               <option value="Camtel">Camtel</option>
             </select>
           </div>

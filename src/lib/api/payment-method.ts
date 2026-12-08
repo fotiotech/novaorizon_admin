@@ -5,7 +5,11 @@ import api from "@/lib/api";
 
 export type PaymentMethodType = "CreditCard" | "MobileMoney" | "PayPal";
 
-export type MobileMoneyProvider = "MTN" | "Orange" | "Camtel";
+export type MobileMoneyProvider =
+  | "MTN"
+  | "Orange"
+  | "Camtel"
+  | "Express Union";
 
 export interface MobileMoneyDetails {
   phoneNumber: string;
