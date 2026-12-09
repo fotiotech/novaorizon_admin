@@ -62,6 +62,7 @@ export type AttributeDetail = {
   isHighlight?: boolean;
   isVariant?: boolean;
   isVariantAttribute?: boolean;
+  isOffer?: boolean;
   unitFamily?: { id: string; name: string; baseUnit: string } | null;
   sortOrder: number;
 };
@@ -237,14 +238,15 @@ function stripVariantGroups(
       ...g,
       // When variants exist, flagged attributes only belong in the Variants
       // step. Without variants they are ordinary product fields.
-      attributes: hasVariants
-        ? g.attributes.filter(
-            (a) =>
-              a.isVariant !== true &&
-              a.isVariantAttribute !== true &&
-              !variantThemeCodes.has(normalizeCode(a.code)),
-          )
-        : g.attributes,
+      attributes: g.attributes.filter((a) => {
+        if (a.isOffer === true) return false;
+        if (!hasVariants) return true;
+        return (
+          a.isVariant !== true &&
+          a.isVariantAttribute !== true &&
+          !variantThemeCodes.has(normalizeCode(a.code))
+        );
+      }),
       children: stripVariantGroups(
         g.children || [],
         hasVariants,
@@ -717,6 +719,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     const walk = (groups: GroupNode[]) => {
       for (const group of groups) {
         for (const attr of group.attributes ?? []) {
+          if (attr.isOffer === true) continue;
           // Axis attributes use isVariant only. isVariantAttribute
           // marks per-variant fields, not axes.
           if (attr.isVariant !== true) continue;
@@ -797,6 +800,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
       for (const group of groups) {
         for (const attr of group.attributes ?? []) {
           if (attr.isVariantAttribute !== true) continue;
+          if (attr.isOffer === true) continue;
           flagged += 1;
           add(attr);
         }
@@ -808,7 +812,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
     return out;
   }, [steps, inventoryGroup]);
 
-  const hasVariantConfig = variantThemes.length > 0;
+  const hasVariantConfig =
+    variantThemes.length > 0 ||
+    variantFields.some((field) => field.isVariantAttribute === true);
 
   // ================================================================== //
   // Promotions are managed in the PromotionComposer, not the product form.
@@ -887,6 +893,19 @@ const ProductForm: React.FC<ProductFormProps> = ({
     setProductData((prev) => {
       const next: Record<string, any> = { ...prev, hasVariants: enabled };
       if (!enabled) {
+        // When variant mode is turned off, keep the first row's shared
+        // category values on the product. These fields are rendered in the
+        // product form again when hasVariants is false.
+        const firstVariant = Array.isArray(prev.variants) ? prev.variants[0] : null;
+        if (firstVariant && typeof firstVariant === "object") {
+          [...variantThemes, ...variantFields].forEach((field) => {
+            const code = normalizeCode(field.code);
+            const value = firstVariant[code];
+            if (code && value !== undefined && value !== null && value !== "") {
+              next[code] = value;
+            }
+          });
+        }
         delete next.variants;
         delete next.variantThemes;
         delete next.variantValues;
@@ -902,7 +921,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         return next;
       });
     }
-  }, []);
+  }, [variantFields, variantThemes]);
 
   // When variants are switched on (or a product with variants loads with no
   // rows), seed one combination from the current product values. It represents
@@ -990,7 +1009,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     const errors: string[] = [];
     if (!hasVariants) return errors;
     const variants = productData.variants || [];
-    if (variants.length === 0) return errors;
+    if (variants.length === 0) return ["Add at least one variant"];
     if (variantFields.length === 0) return errors;
 
     const required = variantFields.filter((f) => f.isRequired);

@@ -73,6 +73,8 @@ export interface MenuLink {
   name: string;
   href: string;
   icon?: React.ReactNode;
+  /** Roles allowed to see this link in the portal navigation. */
+  roles?: Array<"admin" | "seller" | "customer" | "support">;
   showUnreadCount?: boolean;
   showContactCount?: boolean;
   showOrderCount?: boolean;
@@ -85,6 +87,8 @@ export interface MenuSection {
   title: string;
   slug: string;
   links: MenuLink[];
+  /** Sections without an explicit role list are admin-only. */
+  roles?: Array<"admin" | "seller" | "customer" | "support">;
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -141,7 +145,17 @@ export const categoryLinks: MenuLink[] = [
 // ─────────────────────────────────────────────────────────────────────
 // Full menu — one section per module.
 // ─────────────────────────────────────────────────────────────────────
-export const rawMenuConfig = [
+export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
+  {
+    title: "Seller tools",
+    roles: ["admin", "seller", "customer"],
+    links: [
+      { name: "Catalog & listings", href: "/seller/catalog", icon: <Inventory2 />, roles: ["admin", "seller"] },
+      { name: "Orders", href: "/seller/orders", icon: <Receipt />, roles: ["admin", "seller"] },
+      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
+      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
+    ],
+  },
   // ── 1. Dashboard & Analytics ──────────────────────────────────────
   {
     title: "Dashboard",
@@ -178,6 +192,8 @@ export const rawMenuConfig = [
       { name: "Roles", href: "/users/roles", icon: <Shield /> },
       { name: "Permissions", href: "/users/permissions", icon: <VpnKey /> },
       { name: "Teams", href: "/users/teams", icon: <GroupWork /> },
+        { name: "Seller stores", href: "/sellers/stores", icon: <ShoppingBag /> },
+        { name: "Brand requests", href: "/sellers/requests", icon: <ShoppingBag /> },
       { name: "Security", href: "/users/security", icon: <Shield /> },
     ],
   },

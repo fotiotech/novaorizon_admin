@@ -10,12 +10,12 @@ import {
   orderBy,
 } from "firebase/firestore";
 
-export function useUnreadMessages() {
+export function useUnreadMessages(enabled = true) {
   const { user } = useUserData(); // 👈 get user from context
   const [totalUnread, setTotalUnread] = useState(0);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!enabled || !user?.id) return;
 
     const roomsRef = collection(db, "chatRooms");
 
@@ -60,7 +60,7 @@ export function useUnreadMessages() {
     });
 
     return () => unsubscribe();
-  }, [user?.id, user?.name]);
+  }, [enabled, user?.id, user?.name]);
 
   return totalUnread;
 }

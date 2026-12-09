@@ -16,6 +16,7 @@ interface Mapping {
       isHighlight: boolean;
       isVariant: boolean;
       isVariantAttribute: boolean;
+      isOffer: boolean;
     }[];
   }[];
 }
@@ -43,7 +44,8 @@ type AttributeFlag =
   | "isRequired"
   | "isHighlight"
   | "isVariant"
-  | "isVariantAttribute";
+  | "isVariantAttribute"
+  | "isOffer";
 
 interface MappingItemProps {
   mapping: Mapping;

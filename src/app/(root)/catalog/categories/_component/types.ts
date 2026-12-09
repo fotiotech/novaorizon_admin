@@ -4,7 +4,8 @@ export type AttributeFlag =
   | "isRequired"
   | "isHighlight"
   | "isVariant"
-  | "isVariantAttribute";
+  | "isVariantAttribute"
+  | "isOffer";
 
 export interface Mapping {
   id: string;
@@ -15,6 +16,9 @@ export interface Mapping {
       attribute: string;
       isRequired: boolean;
       isHighlight: boolean;
+      isVariant?: boolean;
+      isVariantAttribute?: boolean;
+      isOffer?: boolean;
     }[];
   }[];
 }

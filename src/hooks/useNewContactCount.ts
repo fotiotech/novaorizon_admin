@@ -8,10 +8,14 @@ import { fetchNewContactCount } from "@/lib/api/contact";
  * Polls the server for the number of unread ("new") contact messages.
  * Refreshes every 60 seconds and on mount.
  */
-export function useNewContactCount() {
+export function useNewContactCount(enabled = true) {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
+    if (!enabled) {
+      setCount(0);
+      return;
+    }
     let mounted = true;
 
     const fetchCount = async () => {
@@ -30,7 +34,7 @@ export function useNewContactCount() {
       mounted = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [enabled]);
 
   return count;
 }

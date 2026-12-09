@@ -24,8 +24,6 @@ import { useUnreadOrderNotifications } from "@/app/(root)/settings/notifications
 import {
   menuConfig,
   allLinks,
-  settingsSection,
-  mainSections,
   SETTINGS_SLUG,
   type MenuLink,
   type MenuSection,
@@ -111,9 +109,39 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
-  const unreadCount = useUnreadMessages();
-  const newContactCount = useNewContactCount();
-  const { count: unreadOrderCount } = useUnreadOrderNotifications();
+  const role = user?.role as "admin" | "seller" | "customer" | "support" | undefined;
+  const visibleMenuConfig = useMemo(() => {
+    const filterLinks = (links: MenuLink[], inheritedRoles?: MenuSection["roles"]): MenuLink[] =>
+      links.flatMap((link) => {
+        const allowedRoles = link.roles ?? inheritedRoles ?? ["admin"];
+        if (!role || !allowedRoles.includes(role as "admin" | "seller" | "customer" | "support")) return [];
+        return [{ ...link, children: link.children ? filterLinks(link.children, inheritedRoles) : undefined }];
+      });
+    return menuConfig.flatMap((section) => {
+      const allowedRoles = section.roles ?? ["admin"];
+      if (!role || !allowedRoles.includes(role as "admin" | "seller" | "customer" | "support")) return [];
+      const links = filterLinks(section.links, section.roles);
+      return links.length ? [{ ...section, links }] : [];
+    });
+  }, [role]);
+  const visibleMainSections = useMemo(
+    () => visibleMenuConfig.filter((section) => section.slug !== SETTINGS_SLUG),
+    [visibleMenuConfig],
+  );
+  const visibleSettingsSection = visibleMenuConfig.find((section) => section.slug === SETTINGS_SLUG) ?? null;
+  const visibleHrefs = useMemo(() => {
+    const hrefs = new Set<string>();
+    const visit = (links: MenuLink[]) => links.forEach((link) => {
+      hrefs.add(link.href);
+      if (link.children) visit(link.children);
+    });
+    visibleMenuConfig.forEach((section) => visit(section.links));
+    return hrefs;
+  }, [visibleMenuConfig]);
+  const isAdmin = role === "admin";
+  const unreadCount = useUnreadMessages(isAdmin);
+  const newContactCount = useNewContactCount(isAdmin);
+  const { count: unreadOrderCount } = useUnreadOrderNotifications(isAdmin);
 
   const [path, setPath] = useState<string[]>([]);
   const [direction, setDirection] = useState<Direction>("same");
@@ -135,12 +163,13 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
     return allLinks
       .filter(
         (l) =>
-          l.name.toLowerCase().includes(q) ||
-          l.sectionTitle.toLowerCase().includes(q) ||
-          l.href.toLowerCase().includes(q),
+          visibleHrefs.has(l.href) &&
+          (l.name.toLowerCase().includes(q) ||
+            l.sectionTitle.toLowerCase().includes(q) ||
+            l.href.toLowerCase().includes(q)),
       )
       .slice(0, MAX_RESULTS);
-  }, [query]);
+  }, [query, visibleHrefs]);
 
   const searching = query.trim().length > 0;
 
@@ -148,8 +177,8 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
     () =>
       path.length === 0
         ? null
-        : (menuConfig.find((s) => s.slug === path[0]) ?? null),
-    [path],
+        : (visibleMenuConfig.find((s) => s.slug === path[0]) ?? null),
+    [path, visibleMenuConfig],
   );
 
   const parentChain = useMemo(() => {
@@ -161,7 +190,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
 
   useEffect(() => {
     if (!pathname) return;
-    const owner = menuConfig.find((s) => sectionMatchesRoute(pathname, s));
+    const owner = visibleMenuConfig.find((s) => sectionMatchesRoute(pathname, s));
     if (!owner) return;
     const ancestors = findAncestorChain(owner.links, pathname) ?? [];
     const next = [owner.slug, ...ancestors];
@@ -173,7 +202,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
       setDirection(prev.length === 0 ? "forward" : "same");
       return next;
     });
-  }, [pathname]);
+  }, [pathname, visibleMenuConfig]);
 
   useEffect(() => {
     setSearchOpen(false);
@@ -439,7 +468,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
 
   const renderRoot = () => (
     <ul className="space-y-0.5">
-      {mainSections.map((section, i) => {
+      {visibleMainSections.map((section, i) => {
         const hasActive = sectionMatchesRoute(pathname, section);
         return (
           <li
@@ -580,7 +609,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
 
   const settingsInView = currentSection?.slug === SETTINGS_SLUG;
   const settingsHasActiveRoute =
-    settingsSection && sectionMatchesRoute(pathname, settingsSection);
+    visibleSettingsSection && sectionMatchesRoute(pathname, visibleSettingsSection);
 
   /* ────────────────────────────────────────────────────────────────
    * Footer — only this section changed. The NextAuth `<SignIn />`
@@ -618,14 +647,14 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
         </div>
       )}
 
-      {settingsSection && (
+      {visibleSettingsSection && (
         <button
           type="button"
           onClick={() => {
             setQuery("");
             openSection(SETTINGS_SLUG);
           }}
-          aria-label={settingsSection.title}
+          aria-label={visibleSettingsSection.title}
           aria-current={settingsInView ? "page" : undefined}
           className={`group relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 active:scale-90 ${
             settingsInView || settingsHasActiveRoute
@@ -667,15 +696,15 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
     } else {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const total = mainSections.length;
+        const total = visibleMainSections.length;
         setActiveIdx((i) =>
           e.key === "ArrowDown"
             ? Math.min(i + 1, total - 1)
             : Math.max(i - 1, 0),
         );
-      } else if (e.key === "Enter" && mainSections[activeIdx]) {
+      } else if (e.key === "Enter" && visibleMainSections[activeIdx]) {
         e.preventDefault();
-        openSection(mainSections[activeIdx].slug);
+        openSection(visibleMainSections[activeIdx].slug);
       }
     }
   };
@@ -767,12 +796,12 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
                 <div className="mb-2 flex items-center gap-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground/70">
                   <span>Browse sections</span>
                   <span className="ml-auto tabular-nums">
-                    {mainSections.length}
+                    {visibleMainSections.length}
                   </span>
                 </div>
 
                 <ul className="space-y-0.5">
-                  {mainSections.map((section, i) => {
+                  {visibleMainSections.map((section, i) => {
                     const isActive = activeIdx === i;
                     const hasActive = sectionMatchesRoute(pathname, section);
                     return (
@@ -909,7 +938,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
             <span>
               {searching
                 ? `${results.length} result${results.length === 1 ? "" : "s"}`
-                : `${mainSections.length} sections`}
+                : `${visibleMainSections.length} sections`}
             </span>
           </div>
         </div>

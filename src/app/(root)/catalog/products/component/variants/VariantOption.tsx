@@ -280,11 +280,22 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         "sku",
         "price",
         "quantity",
+        "reserved",
+        "variantId",
+        "productCode",
+        "normalizedBarcode",
+        "type",
+        "value",
         "images",
         "mainImage",
         "attributes",
         "_id",
       ]);
+      const axisCodes = new Set(attributes.map((attribute) => normalizeCode(attribute.code)));
+      variantFields.forEach((field) => {
+        const code = normalizeCode(field.code);
+        if (!axisCodes.has(code)) reserved.add(code);
+      });
       const seen = new Set<string>();
       savedVariants.forEach((v) => {
         if (!v || typeof v !== "object") return;
@@ -297,7 +308,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         });
       });
       return Array.from(seen);
-    }, [savedVariants, attributes]);
+    }, [savedVariants, attributes, variantFields]);
 
     const selectedThemeCodes = useMemo<string[]>(() => {
       const attrCodes = new Set(attributes.map((a) => normalizeCode(a.code)));
@@ -544,6 +555,33 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       [onUpdate],
     );
 
+    const addManualVariant = useCallback(() => {
+      const variant: Record<string, any> = {
+        variantId: typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `variant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      };
+      allVariantFields.forEach((field) => {
+        const code = normalizeCode(field.code);
+        if (field.type === "number") variant[code] = 0;
+        else if (field.type === "file") variant[code] = [];
+        else if (field.type === "boolean") variant[code] = false;
+        else variant[code] = "";
+      });
+      const next = [...draftVariants, variant];
+      savedVariantsRef.current = next;
+      setDraftVariants(next);
+      onUpdate("variants", next);
+    }, [allVariantFields, draftVariants, onUpdate]);
+
+    const removeManualVariant = useCallback((index: number) => {
+      if (draftVariants.length <= 1) return;
+      const next = draftVariants.filter((_variant, rowIndex) => rowIndex !== index);
+      savedVariantsRef.current = next;
+      setDraftVariants(next);
+      onUpdate("variants", next);
+    }, [draftVariants, onUpdate]);
+
     const renderFieldInput = useCallback(
       (field: Attribute, variant: Variant, index: number) => {
         const fieldCode = normalizeCode(field.code);
@@ -713,6 +751,17 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         {/* Variant table */}
         {hasVariants && (
           <>
+            {selectedThemeCodes.length === 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={addManualVariant}
+                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+                >
+                  Add variant
+                </button>
+              </div>
+            )}
             <div className="max-w-full overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[1000px] table-auto text-sm">
                 <thead>
@@ -745,6 +794,11 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                         {field.name || field.code}
                       </th>
                     ))}
+                    {selectedThemeCodes.length === 0 && (
+                      <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Actions
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody
@@ -793,6 +847,18 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                             {renderFieldInput(field, variant, index)}
                           </td>
                         ))}
+                        {selectedThemeCodes.length === 0 && (
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              disabled={draftVariants.length <= 1}
+                              onClick={() => removeManualVariant(index)}
+                              className="text-xs font-medium text-destructive disabled:opacity-40"
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

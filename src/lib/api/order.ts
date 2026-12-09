@@ -282,7 +282,7 @@ export async function requestReturn(
 /** POST /api/orders/:orderNumber/return/resolve — admin only. */
 export async function resolveReturnRequest(
   orderNumber: string,
-  action: "approve" | "reject",
+  action: "approve" | "reject" | "verify_return",
   options?: { reason?: string; refundAmount?: number },
 ): Promise<OrderActionResult> {
   if (!orderNumber) {

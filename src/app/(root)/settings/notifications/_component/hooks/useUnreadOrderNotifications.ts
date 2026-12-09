@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pusher from "pusher-js";
 
-export function useUnreadOrderNotifications() {
+export function useUnreadOrderNotifications(enabled = true) {
   const [count, setCount] = useState(0);
   const pusherRef = useRef<Pusher | null>(null);
 
@@ -54,6 +54,10 @@ export function useUnreadOrderNotifications() {
 
   // Initial fetch + resync on focus/visibility.
   useEffect(() => {
+    if (!enabled) {
+      setCount(0);
+      return;
+    }
     refresh();
 
     const onFocus = () => refresh();
@@ -68,19 +72,20 @@ export function useUnreadOrderNotifications() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   // Listen for "mark all read" fired elsewhere in the app.
   useEffect(() => {
+    if (!enabled) return;
     const onExternal = () => refresh();
     window.addEventListener("order-notifications-read", onExternal);
     return () =>
       window.removeEventListener("order-notifications-read", onExternal);
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   // Real-time: increment on every live order notification.
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_PUSHER_APP_KEY) return;
+    if (!enabled || !process.env.NEXT_PUBLIC_PUSHER_APP_KEY) return;
 
     const pusher = new Pusher(process.env.NEXT_PUBLIC_PUSHER_APP_KEY, {
       cluster: process.env.NEXT_PUBLIC_PUSHER_APP_CLUSTER!,
@@ -100,7 +105,7 @@ export function useUnreadOrderNotifications() {
       pusher.disconnect();
       pusherRef.current = null;
     };
-  }, []);
+  }, [enabled]);
 
   return { count, refresh, markAllRead };
 }

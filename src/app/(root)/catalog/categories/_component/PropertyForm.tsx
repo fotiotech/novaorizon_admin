@@ -25,7 +25,8 @@ export type AttributeFlag =
   | "isRequired"
   | "isHighlight"
   | "isVariant"
-  | "isVariantAttribute";
+  | "isVariantAttribute"
+  | "isOffer";
 
 export interface Mapping {
   id: string;
@@ -38,6 +39,7 @@ export interface Mapping {
       isHighlight: boolean;
       isVariant: boolean;
       isVariantAttribute: boolean;
+      isOffer: boolean;
     }[];
   }[];
 }
@@ -219,6 +221,7 @@ export default function PropertyForm({ propertyId, onSuccess, userId }: Props) {
                 isHighlight: a.isHighlight === true,
                 isVariant: a.isVariant === true,
                 isVariantAttribute: a.isVariantAttribute === true,
+                isOffer: a.isOffer === true,
               })),
             })),
             id: generateId(),
@@ -360,6 +363,7 @@ export default function PropertyForm({ propertyId, onSuccess, userId }: Props) {
                   isHighlight: false,
                   isVariant: false,
                   isVariantAttribute: false,
+                  isOffer: false,
                 },
               ];
           const newGroups = [...m.groups];

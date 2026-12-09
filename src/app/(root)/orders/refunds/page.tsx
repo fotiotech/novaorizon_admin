@@ -62,7 +62,10 @@ const StatusBadge = memo(function StatusBadge({
 // Status resolution
 // ------------------------------------------------------------------
 function resolveStatus(item: any): "pending" | "approved" | "rejected" {
-  if (item.paymentStatus === "refunded") return "approved";
+  if (item.paymentStatus === "refunded" || ["approved_for_return", "items_verified", "refunded"].includes(item.returnStatus)) return "approved";
+  const returnStates = (item.sellerFulfillments ?? []).map((group: any) => group.returnStatus);
+  if (returnStates.some((value: string) => ["approved_for_return", "seller_refund_due", "refunded"].includes(value))) return "approved";
+  if (returnStates.length > 0 && returnStates.every((value: string) => value === "rejected")) return "rejected";
   if (
     ["delivered", "completed"].includes(item.orderStatus) &&
     item.returnReason?.toLowerCase().includes("rejected")
@@ -70,6 +73,22 @@ function resolveStatus(item: any): "pending" | "approved" | "rejected" {
     return "rejected";
   }
   return "pending";
+}
+
+function returnProgress(item: any): string | null {
+  if (item.returnStatus === "approved_for_return") return "Return approved · waiting for received items to be verified";
+  if (item.returnStatus === "items_verified") return "Items verified · refund due";
+  if (item.returnStatus === "refunded") return "Refund completed";
+  const states = (item.sellerFulfillments ?? []).map((group: any) => group.returnStatus);
+  if (states.includes("seller_refund_due")) return "Items received and verified · refund due";
+  if (states.includes("approved_for_return")) return "Return approved · waiting for store to receive items";
+  if (states.includes("refunded")) return "Refund completed";
+  return null;
+}
+
+function canAdminVerifyReturn(item: any): boolean {
+  return item.returnStatus === "approved_for_return" &&
+    !(item.sellerFulfillments ?? []).some((group: any) => group.status !== "cancelled");
 }
 
 // ------------------------------------------------------------------
@@ -111,7 +130,7 @@ export default function RefundsPage() {
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<{
     orderNumber: string;
-    action: "approve" | "reject";
+    action: "approve" | "reject" | "verify_return";
   } | null>(null);
 
   const fetchRequests = async () => {
@@ -146,24 +165,26 @@ export default function RefundsPage() {
 
   const performAction = async (
     orderNumber: string,
-    action: "approve" | "reject",
+    action: "approve" | "reject" | "verify_return",
   ) => {
     setProcessingId(orderNumber);
-    const toastId = toast.loading(
-      action === "approve" ? "Approving refund…" : "Rejecting return…",
-    );
+    const toastId = toast.loading(action === "approve" ? "Approving return…" : action === "verify_return" ? "Recording returned items…" : "Rejecting return…");
     try {
       const result =
         action === "approve"
           ? await resolveReturnRequest(orderNumber, "approve")
-          : await resolveReturnRequest(orderNumber, "reject", {
+          : action === "verify_return"
+            ? await resolveReturnRequest(orderNumber, "verify_return")
+            : await resolveReturnRequest(orderNumber, "reject", {
               reason: "Return rejected by admin review",
             });
 
       if (result.success) {
         toast.success(
           action === "approve"
-            ? "Refund approved and stock restored."
+            ? "Return approved. Refund follows after the store receives and verifies the items."
+            : action === "verify_return"
+              ? "Returned items verified. The refund is now due."
             : "Return request rejected.",
           { id: toastId },
         );
@@ -184,6 +205,15 @@ export default function RefundsPage() {
   const getMenuItems = (item: any): PopoverMenuItem[] => {
     const isPending = item.orderStatus === "return_requested";
     const isBusy = processingId === item.orderNumber;
+    if (canAdminVerifyReturn(item)) {
+      return [{
+        key: "verify_return",
+        label: isBusy ? "Processing…" : "Confirm items received & verified",
+        icon: <Check fontSize="small" />,
+        onClick: () => setConfirmTarget({ orderNumber: item.orderNumber, action: "verify_return" }),
+        disabled: isBusy,
+      }];
+    }
 
     if (!isPending) {
       return [
@@ -200,7 +230,7 @@ export default function RefundsPage() {
     return [
       {
         key: "approve",
-        label: isBusy ? "Processing…" : "Approve refund",
+        label: isBusy ? "Processing…" : "Approve return",
         icon: <Check fontSize="small" />,
         onClick: () =>
           setConfirmTarget({
@@ -215,7 +245,10 @@ export default function RefundsPage() {
         icon: <CloseIcon fontSize="small" />,
         danger: true,
         onClick: () =>
-          setConfirmTarget({ orderNumber: item.orderNumber, action: "reject" }),
+          setConfirmTarget({
+            orderNumber: item.orderNumber,
+            action: "reject",
+          }),
         disabled: isBusy,
       },
     ];
@@ -415,6 +448,7 @@ export default function RefundsPage() {
                   visible.map((item) => {
                     const itemStatus = resolveStatus(item);
                     const isPending = itemStatus === "pending";
+                    const canVerify = canAdminVerifyReturn(item);
                     return (
                       <tr
                         key={item._id}
@@ -457,9 +491,10 @@ export default function RefundsPage() {
                         </td>
                         <td className="px-3 py-3 sm:px-4">
                           <StatusBadge status={itemStatus} />
+                          {returnProgress(item) && <p className="mt-1 max-w-56 text-xs text-muted-foreground">{returnProgress(item)}</p>}
                         </td>
                         <td className="px-3 py-3 sm:px-4 text-right">
-                          {isPending ? (
+                          {isPending || canVerify ? (
                             <div className="flex justify-end">
                               <PopoverMenu
                                 items={getMenuItems(item)}
@@ -492,6 +527,7 @@ export default function RefundsPage() {
               {visible.map((item) => {
                 const itemStatus = resolveStatus(item);
                 const isPending = itemStatus === "pending";
+                const canVerify = canAdminVerifyReturn(item);
                 return (
                   <li key={item._id} className="p-4">
                     <div className="flex items-start gap-2">
@@ -527,9 +563,10 @@ export default function RefundsPage() {
                             ).toLocaleDateString()}
                           </span>
                         </div>
+                        {returnProgress(item) && <p className="mt-2 text-xs text-muted-foreground">{returnProgress(item)}</p>}
                       </div>
 
-                      {isPending && (
+                      {(isPending || canVerify) && (
                         <div className="flex-none">
                           <PopoverMenu
                             items={getMenuItems(item)}
@@ -559,21 +596,21 @@ export default function RefundsPage() {
             void performAction(confirmTarget.orderNumber, confirmTarget.action);
           }
         }}
-        title={
-          confirmTarget?.action === "approve"
-            ? "Approve refund"
-            : "Reject return"
-        }
+        title={confirmTarget?.action === "approve" ? "Approve return" : confirmTarget?.action === "verify_return" ? "Confirm returned items received?" : "Reject return"}
         message={
           confirmTarget?.action === "approve"
-            ? `Approve refund for order #${confirmTarget?.orderNumber}? Stock will be restored and the customer will be refunded.`
+            ? `Approve the return for order #${confirmTarget?.orderNumber}? The store must receive and verify the items before the refund is recorded.`
+            : confirmTarget?.action === "verify_return"
+              ? `Confirm that the returned items for order #${confirmTarget?.orderNumber} have been received and verified? This records the return and makes the refund due.`
             : `Reject the return request for order #${confirmTarget?.orderNumber}? The customer will be notified and no refund will be issued.`
         }
         confirmLabel={
           processingId
             ? "Processing…"
             : confirmTarget?.action === "approve"
-              ? "Approve"
+              ? "Approve return"
+              : confirmTarget?.action === "verify_return"
+                ? "Confirm verification"
               : "Reject"
         }
         danger={confirmTarget?.action === "reject"}

@@ -142,6 +142,17 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  if (pathname === "/seller" || pathname.startsWith("/seller/")) {
+    if (claims.role === "seller" || claims.role === "admin") {
+      return NextResponse.next();
+    }
+    if (claims.role === "customer") {
+      if (pathname === "/seller/apply") return NextResponse.next();
+      return NextResponse.redirect(new URL("/seller/apply", nextUrl.origin));
+    }
+    return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
+  }
+
   if (claims.role !== "admin") {
     return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
   }

@@ -9,7 +9,8 @@ export type AttributeFlag =
   | "isRequired"
   | "isHighlight"
   | "isVariant"
-  | "isVariantAttribute";
+  | "isVariantAttribute"
+  | "isOffer";
 
 export interface SelectedAttribute {
   attribute: string;
@@ -17,6 +18,7 @@ export interface SelectedAttribute {
   isHighlight: boolean;
   isVariant: boolean;
   isVariantAttribute: boolean;
+  isOffer: boolean;
 }
 
 interface AttributeOption {
@@ -85,9 +87,18 @@ const FLAGS: FlagMeta[] = [
     key: "isVariantAttribute",
     label: "Variant field",
     title:
-      "Variant field — capture this value per variant (price, sku, stock, …)",
+      "Variant field — show this in each variant row when variants are enabled; otherwise keep it on the master product.",
     activeClasses:
       "border-sky-400 bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300 dark:border-sky-700",
+    inactiveClasses:
+      "border-border bg-background text-muted-foreground hover:text-foreground",
+  },
+  {
+    key: "isOffer",
+    label: "Seller offer",
+    title: "Seller offer — store this on the seller's listing; if it is also a variant field, store it per variant offer.",
+    activeClasses:
+      "border-emerald-400 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
     inactiveClasses:
       "border-border bg-background text-muted-foreground hover:text-foreground",
   },
@@ -98,6 +109,7 @@ const FLAG_DEFAULTS: Record<AttributeFlag, boolean> = {
   isHighlight: false,
   isVariant: false,
   isVariantAttribute: false,
+  isOffer: false,
 };
 
 // ------------------------------------------------------------------

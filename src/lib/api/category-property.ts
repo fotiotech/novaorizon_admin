@@ -9,6 +9,7 @@ export interface ApiCategoryPropertyAttribute {
   isHighlight?: boolean;
   isVariant?: boolean;
   isVariantAttribute?: boolean;
+  isOffer?: boolean;
 }
 
 export interface ApiCategoryPropertyGroup {

@@ -15,7 +15,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const [screenSize, setScreenSize] = useState(0);
   // `loading` is true until the first `/auth/me` resolves — same
   // semantics as NextAuth's `status === "loading"`, but cookie-based.
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
 
   useEffect(() => {
     const handleResize = () => setScreenSize(window.innerWidth);
@@ -33,6 +33,11 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         </div>
       </div>
     );
+  }
+
+  // Customers may complete seller setup, but must not see admin navigation.
+  if (user?.role === "customer") {
+    return <main className="min-h-screen bg-background px-4 py-8 text-foreground">{children}</main>;
   }
 
   return (

@@ -7,8 +7,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 function postLoginTarget(role: AppRole, callbackUrl: string | null): string {
-  if (callbackUrl) return callbackUrl;
-  return role === "admin" ? "/" : "/";
+  if (callbackUrl?.startsWith("/") && !callbackUrl.startsWith("//")) {
+    return callbackUrl;
+  }
+  if (role === "admin") return "/";
+  if (role === "customer") return "/seller/apply";
+  return "/seller/catalog";
 }
 
 export default function SignInPage() {
