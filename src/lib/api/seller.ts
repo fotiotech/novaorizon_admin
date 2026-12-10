@@ -20,13 +20,42 @@ export interface SellerApplicationInput {
   deliveryInstructions?: string;
 }
 
-export async function getMySeller() {
-  const res = await api.get("/sellers/me");
+export const SELLER_STORE_STORAGE_KEY = "novaorizon.activeSellerStoreId";
+
+export function setSelectedSellerStoreId(storeId: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SELLER_STORE_STORAGE_KEY, storeId);
+}
+
+export function clearSelectedSellerStoreId() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(SELLER_STORE_STORAGE_KEY);
+}
+
+export function getSelectedSellerStoreId(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(SELLER_STORE_STORAGE_KEY);
+}
+
+export async function getMySellerStores() {
+  const res = await api.get("/sellers/me/stores");
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function createMySellerStore(businessName: string) {
+  const res = await api.post("/sellers/me/stores", { businessName });
+  return res.data?.data;
+}
+
+export async function getMySeller(storeId?: string) {
+  const res = await api.get("/sellers/me", { params: storeId ? { storeId } : undefined });
   return res.data?.data ?? null;
 }
 
 export async function applyAsSeller(input: SellerApplicationInput) {
-  const res = await api.post("/sellers/apply", input);
+  const storeId = getSelectedSellerStoreId();
+  if (!storeId) throw new Error("Choose or create a store before completing its details.");
+  const res = await api.patch(`/sellers/me/stores/${encodeURIComponent(storeId)}`, input);
   return res.data?.data;
 }
 

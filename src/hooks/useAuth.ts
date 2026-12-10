@@ -22,49 +22,10 @@ export interface AuthUser {
   image: string | null;
 }
 
-/**
- * Return shape from `/auth/signup` when the caller is an admin creating
- * a staff account. Deliberately excludes `token` — the new staff member
- * signs in separately.
- */
-export interface CreatedStaffUser {
-  id: string;
-  email: string;
-  role: string;
-}
-
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  /**
-   * Public customer registration. Calls `/auth/signup` WITHOUT a `role`;
-   * backend defaults to `"customer"` and auto-logs-in (sets session
-   * cookie + returns token in body).
-   */
-  register: (
-    name: string,
-    email: string,
-    password: string,
-  ) => Promise<AuthUser>;
-  /**
-   * Admin-only. Creates a staff account (seller / support / admin) via
-   * the same `/auth/signup` endpoint with an explicit `role`.
-   *
-   * Requires the caller to be an authenticated admin — the backend
-   * rejects with 403 if `req.user.role !== "admin"`. The admin's
-   * session cookie is sent automatically (`withCredentials: true`
-   * on the `api` client).
-   *
-   * Does NOT change the current session — the created staff member
-   * signs in separately.
-   */
-  adminSignup: (
-    name: string,
-    email: string,
-    password: string,
-    role: "seller" | "support" | "admin",
-  ) => Promise<CreatedStaffUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -104,42 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.data.data.user;
   }, []);
 
-  const register = useCallback(
-    async (name: string, email: string, password: string) => {
-      // Unified endpoint — no `role` in the body.
-      // Backend defaults to "customer" and auto-logs in.
-      const res = await api.post<{ data: { user: AuthUser } }>("/auth/signup", {
-        name,
-        email,
-        password,
-      });
-      setUser(res.data.data.user);
-      return res.data.data.user;
-    },
-    [],
-  );
-
-  const adminSignup = useCallback(
-    async (
-      name: string,
-      email: string,
-      password: string,
-      role: "seller" | "support" | "admin",
-    ) => {
-      // Same endpoint, explicit `role`. Backend requires admin auth
-      // (throws 403 otherwise). Does NOT return a token or set a cookie
-      // for the new user — they sign in separately.
-      const res = await api.post<{ data: CreatedStaffUser }>("/auth/signup", {
-        name,
-        email,
-        password,
-        role,
-      });
-      return res.data.data;
-    },
-    [],
-  );
-
   const logout = useCallback(async () => {
     try {
       await api.post("/auth/logout");
@@ -156,8 +81,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         login,
-        register,
-        adminSignup,
         logout,
         refresh,
       },

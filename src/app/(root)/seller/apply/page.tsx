@@ -3,7 +3,15 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { applyAsSeller, getMySeller, type SellerApplicationInput } from "@/lib/api/seller";
+import {
+  applyAsSeller,
+  createMySellerStore,
+  getMySeller,
+  getMySellerStores,
+  getSelectedSellerStoreId,
+  setSelectedSellerStoreId,
+  type SellerApplicationInput,
+} from "@/lib/api/seller";
 import { useAuth } from "@/hooks/useAuth";
 
 const inputClass = "w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary";
@@ -28,7 +36,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export default function SellerApplicationPage() {
   const router = useRouter();
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [form, setForm] = useState<SellerApplicationInput>(emptyForm);
   const [status, setStatus] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState("");
@@ -37,20 +45,32 @@ export default function SellerApplicationPage() {
 
   useEffect(() => {
     let mounted = true;
-    getMySeller()
-      .then((seller) => {
-        if (!mounted || !seller) return;
-        setStatus(seller.status);
-        setStatusNote(seller.statusNote ?? "");
-        setForm({
-          ...emptyForm,
-          ...seller,
-          deliveryRegions: seller.deliveryRegions ?? [],
-          pickupAddress: { ...emptyForm.pickupAddress, ...seller.pickupAddress },
-        });
-        if (seller.status === "approved") router.replace("/seller/catalog");
-      })
-      .catch((error) => {
+    (async () => {
+      const stores = await getMySellerStores();
+      const requestedId = new URLSearchParams(window.location.search).get("storeId");
+      const selectedId = requestedId || getSelectedSellerStoreId();
+      let store = stores.find((entry: any) => String(entry._id) === selectedId) ?? stores[0];
+      if (!store) {
+        const storeName = user?.name ? `${user.name}'s Store` : "My Store";
+        store = await createMySellerStore(storeName);
+        await refresh();
+      }
+      if (!store?._id) return;
+      const storeId = String(store._id);
+      setSelectedSellerStoreId(storeId);
+      const seller = await getMySeller(storeId);
+      if (!mounted || !seller) return;
+      setStatus(seller.status);
+      setStatusNote(seller.statusNote ?? "");
+      setForm({
+        ...emptyForm,
+        ...seller,
+        email: seller.email || user?.email || "",
+        deliveryRegions: seller.deliveryRegions ?? [],
+        pickupAddress: { ...emptyForm.pickupAddress, ...seller.pickupAddress },
+      });
+      if (seller.status === "approved") router.replace("/dashboard/overview");
+    })().catch((error) => {
         if (error?.response?.status === 401) {
           router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/seller/apply")}`);
         } else {
@@ -59,7 +79,7 @@ export default function SellerApplicationPage() {
       })
       .finally(() => mounted && setLoading(false));
     return () => { mounted = false; };
-  }, [router]);
+  }, [refresh, router, user?.email, user?.name]);
 
   const updateAddress = (key: keyof SellerApplicationInput["pickupAddress"], value: string) => {
     setForm((current) => ({ ...current, pickupAddress: { ...current.pickupAddress, [key]: value } }));
@@ -78,8 +98,12 @@ export default function SellerApplicationPage() {
       setStatus(seller.status);
       setStatusNote(seller.statusNote ?? "");
       await refresh();
-      toast.success("Your seller account is active. You can start listing products.");
-      router.replace("/seller/catalog");
+      if (seller.status === "approved") {
+        toast.success("Your store is active. You can start listing products.");
+        router.replace("/dashboard/overview");
+      } else {
+        toast.success("Store details saved. Verify your email to activate it.");
+      }
     } catch (error: any) {
       const fieldErrors = error?.response?.data?.fieldErrors;
       const message = error?.response?.data?.error;
@@ -123,6 +147,13 @@ export default function SellerApplicationPage() {
         <div className="mb-5 rounded-xl border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
           <p className="font-semibold">Update your store details</p>
           <p className="mt-1">{statusNote || "Please review your information and resubmit."}</p>
+        </div>
+      )}
+
+      {status === "draft" && (
+        <div className="mb-5 rounded-xl border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+          <p className="font-semibold">Store setup is not active yet</p>
+          <p className="mt-1">Complete the required details below. If they are already complete, verify the account email to activate this store.</p>
         </div>
       )}
 

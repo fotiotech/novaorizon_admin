@@ -76,12 +76,12 @@ const EmptyState = memo(function EmptyState({
         )}
       </div>
       <p className="text-sm font-medium text-foreground">
-        {isFiltering ? "No users match your search" : "No staff users yet"}
+        {isFiltering ? "No users match your search" : "No seller accounts yet"}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         {isFiltering
           ? "Try adjusting or clearing your search."
-          : "Staff accounts with roles will appear here."}
+          : "Seller sign-ups appear here. Admins can change their role and permissions."}
       </p>
       {isFiltering && (
         <div className="mt-4">
@@ -154,7 +154,7 @@ export default function PermissionRolePage() {
     void load();
   }, [load]);
 
-  // Filter out pure customers — this page manages staff accounts.
+  // Seller accounts are created through signup; admins assign staff roles here.
   const staffUsers = useMemo(
     () => users.filter((u: any) => (u.role ?? "customer") !== "customer"),
     [users],

@@ -12,7 +12,7 @@ function postLoginTarget(role: AppRole, callbackUrl: string | null): string {
   }
   if (role === "admin") return "/";
   if (role === "customer") return "/seller/apply";
-  return "/seller/catalog";
+  return "/dashboard/overview";
 }
 
 export default function SignInPage() {
@@ -131,6 +131,12 @@ function SignInForm() {
           <div className="text-sm text-center">
             <Link href="/auth/forgot-password" className="text-indigo-600">
               Forgot your password?
+            </Link>
+          </div>
+          <div className="text-sm text-center text-gray-600">
+            New to selling on Novaorizon?{" "}
+            <Link href="/auth/sign_up" className="font-medium text-indigo-600">
+              Create a seller account
             </Link>
           </div>
         </div>

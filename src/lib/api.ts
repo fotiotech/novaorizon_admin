@@ -13,6 +13,14 @@ export const api = axios.create({
   },
 });
 
+api.interceptors.request.use((config) => {
+  if (typeof window !== "undefined" && config.url?.includes("/sellers/me")) {
+    const storeId = window.localStorage.getItem("novaorizon.activeSellerStoreId");
+    if (storeId) config.headers.set("x-seller-store-id", storeId);
+  }
+  return config;
+});
+
 /**
  * No token interceptor needed — the session cookie travels automatically.
  * Adding an `Authorization: Bearer` header here would be redundant AND

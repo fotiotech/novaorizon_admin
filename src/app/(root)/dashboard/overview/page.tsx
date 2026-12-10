@@ -14,6 +14,9 @@ import {
   type ChartData,
 } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
+import { useAuth } from "@/hooks/useAuth";
+import SellerDashboardContent from "@/components/seller/SellerDashboardContent";
+import { getSelectedSellerStoreId } from "@/lib/api/seller";
 import {
   Person2,
   Inventory2,
@@ -271,7 +274,7 @@ function StatCard({
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
 
-export default function AdminOverview() {
+function AdminDashboardContent() {
   const [overviewData, setOverviewData] = useState<OverviewData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -666,5 +669,17 @@ export default function AdminOverview() {
         </section>
       </div>
     </div>
+  );
+}
+
+export default function DashboardOverview() {
+  const { user } = useAuth();
+  const useStoreDashboard =
+    user?.role === "seller" ||
+    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  return useStoreDashboard ? (
+    <SellerDashboardContent />
+  ) : (
+    <AdminDashboardContent />
   );
 }

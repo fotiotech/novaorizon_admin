@@ -1,10 +1,12 @@
 // components/AdminLayout.tsx
 "use client";
 
-import React, { ReactNode, useEffect, useState } from "react";
+import React, { ReactNode, useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import AdminSideBar from "./AdminSideBar";
 import AdminTopBar from "./AdminTopBar";
+import SellerStoreSwitcher from "./seller/SellerStoreSwitcher";
+import { usePathname } from "next/navigation";
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -16,6 +18,21 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   // `loading` is true until the first `/auth/me` resolves — same
   // semantics as NextAuth's `status === "loading"`, but cookie-based.
   const { loading, user } = useAuth();
+  const pathname = usePathname();
+  const [sellerPortalReady, setSellerPortalReady] = useState(false);
+  const isSharedStoreRoute = [
+    "/dashboard/overview",
+    "/catalog/products",
+    "/orders/orders",
+  ].includes(pathname ?? "");
+  const hasStoreContext = Boolean(
+    pathname?.startsWith("/seller") ||
+      (user && ["seller", "admin"].includes(user.role) && isSharedStoreRoute),
+  );
+  const needsStoreContext = Boolean(
+    hasStoreContext && user && ["seller", "admin"].includes(user.role),
+  );
+  const markSellerPortalReady = useCallback(() => setSellerPortalReady(true), []);
 
   useEffect(() => {
     const handleResize = () => setScreenSize(window.innerWidth);
@@ -23,6 +40,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     handleResize();
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  useEffect(() => {
+    setSellerPortalReady(!needsStoreContext);
+  }, [needsStoreContext]);
 
   if (loading) {
     return (
@@ -55,8 +76,14 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           screenSize={screenSize}
         />
 
+        {hasStoreContext && <SellerStoreSwitcher onReady={markSellerPortalReady} />}
+
         <main className="admin-page-shell flex-1">
-          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1600px]">
+            {needsStoreContext && !sellerPortalReady
+              ? <div className="py-16 text-center text-sm text-muted-foreground">Loading your stores…</div>
+              : children}
+          </div>
         </main>
       </div>
     </div>

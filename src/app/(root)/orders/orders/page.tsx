@@ -26,6 +26,9 @@ import { BottomSheet } from "@/components/ux/BottomSheet";
 import { PopoverMenu, type PopoverMenuItem } from "@/components/ux/PopoverMenu";
 import { useUnreadOrderNotifications } from "@/app/(root)/settings/notifications/_component/hooks/useUnreadOrderNotifications";
 import { OrderDetailsContent } from "./_component/OrderDetailsPage";
+import { useAuth } from "@/hooks/useAuth";
+import SellerOrdersContent from "@/components/seller/SellerOrdersContent";
+import { getSelectedSellerStoreId } from "@/lib/api/seller";
 import {
   nextStatuses,
   normalizeOrderStatus,
@@ -959,4 +962,14 @@ const AllOrderPage = () => {
   );
 };
 
-export default AllOrderPage;
+export default function OrdersPage() {
+  const { user } = useAuth();
+  const useStoreOrders =
+    user?.role === "seller" ||
+    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  return useStoreOrders ? (
+    <SellerOrdersContent />
+  ) : (
+    <AllOrderPage />
+  );
+}

@@ -1,365 +1,200 @@
 "use client";
 
-import { EMAIL_REGEX } from "@/app/lib/definitions";
-import { useAuth } from "@/hooks/useAuth";
-import axios from "axios";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import api from "@/lib/api";
+import { createMySellerStore, setSelectedSellerStoreId } from "@/lib/api/seller";
+import { useAuth } from "@/hooks/useAuth";
 
-type StaffRole = "seller" | "support" | "admin";
+const inputClass =
+  "w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white";
 
-interface FormState {
-  errors?: Record<string, string[]>;
-  error?: string;
-  message?: string;
-}
-
-export default function SignupForm() {
-  const { adminSignup } = useAuth();
-
-  const [state, setState] = useState<FormState>({});
-  const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+export default function SignupPage() {
+  const router = useRouter();
+  const { user, loading: authLoading, refresh } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<StaffRole>("seller");
-  const [pending, setPending] = useState(false);
+  const [businessName, setBusinessName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const clearError = (field: string) => {
-    setClientErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setState((prev) => {
-      if (!prev.errors?.[field]) return prev;
-      const next = { ...prev, errors: { ...prev.errors } };
-      delete next.errors![field];
-      return next;
-    });
-  };
-
-  const validate = (): boolean => {
-    const e: Record<string, string> = {};
-
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (!name.trim()) e.name = "Full name is required.";
-    else if (parts.length < 2)
-      e.name = "Please enter both your first and last name.";
-
-    if (!email) e.email = "Email is required.";
-    else if (!EMAIL_REGEX.test(email)) e.email = "Please enter a valid email.";
-
-    if (!password) e.password = "Password is required.";
-    else if (password.length < 8) e.password = "Must be at least 8 characters.";
-    else if (!/[a-zA-Z]/.test(password))
-      e.password = "Contain at least one letter.";
-    else if (!/[0-9]/.test(password))
-      e.password = "Contain at least one number.";
-    else if (!/[^a-zA-Z0-9]/.test(password))
-      e.password = "Contain at least one special character.";
-
-    setClientErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!validate()) return;
-
-    setPending(true);
-    setState({});
-
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
     try {
-      // Uses the shared axios instance (cookie-based auth).
-      // The admin's session cookie is sent automatically.
-      // `role` is explicit — this creates a staff account, not a customer.
-      const created = await adminSignup(
-        name.trim(),
-        email.trim().toLowerCase(),
-        password,
-        role,
-      );
-
-      setState({
-        message: `${created.role} account created for ${created.email}. They can now sign in.`,
-      });
-      setName("");
-      setEmail("");
-      setPassword("");
-      setRole("seller");
-    } catch (err) {
-      if (axios.isAxiosError(err) && err.response) {
-        const body = (err.response.data ?? {}) as {
-          error?: string;
-          fieldErrors?: Record<string, string[]>;
-        };
-
-        if (body.fieldErrors && Object.keys(body.fieldErrors).length > 0) {
-          setState({ errors: body.fieldErrors });
-        } else if (err.response.status === 401) {
-          setState({
-            error: "Your admin session expired. Please sign in again.",
-          });
-        } else if (err.response.status === 403) {
-          setState({
-            error:
-              body.error ||
-              "You do not have permission to create staff accounts.",
-          });
-        } else if (err.response.status === 429) {
-          setState({ error: "Rate limit reached. Try again later." });
-        } else {
-          setState({
-            error: body.error || `Signup failed (${err.response.status})`,
-          });
-        }
+      let store: { _id?: string } | undefined;
+      if (user) {
+        store = await createMySellerStore(businessName.trim());
+        await refresh();
       } else {
-        // No response — network / CORS. Include a hint so the user isn't stuck.
-        setState({
-          error:
-            "Network error. Check that the API server is running and CORS is configured for this origin.",
+        const response = await api.post("/auth/signup", {
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          businessName: businessName.trim(),
         });
+        store = response.data?.data?.store;
+        await refresh();
       }
+
+      const storeId = store?._id?.toString();
+      if (!storeId) {
+        throw new Error(
+          "Your account was created, but the store could not be opened. Sign in to continue.",
+        );
+      }
+      setSelectedSellerStoreId(storeId);
+      router.replace(`/seller/apply?storeId=${encodeURIComponent(storeId)}`);
+    } catch (err: any) {
+      const body = err?.response?.data;
+      const fieldErrors = body?.fieldErrors;
+      setError(
+        body?.error ||
+          Object.values(fieldErrors ?? {}).flat().join(" ") ||
+          err?.message ||
+          "We could not create your seller account. Please try again.",
+      );
     } finally {
-      setPending(false);
+      setSaving(false);
     }
   };
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
-      <Link href={"/"} className="mb-8">
-        <img
-          title="logo"
-          src="/novaorizon-dark.png"
-          alt="logo"
-          className="h-16 w-40"
-        />
-      </Link>
-
-      <div className="w-full max-w-md bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden">
-        <div className="pb-6 px-8 pt-8">
-          <h1 className="text-2xl font-bold text-center text-gray-800 dark:text-white mb-2">
-            Create Staff Account
-          </h1>
-          <p className="text-sm text-center text-gray-500 dark:text-gray-400 mb-6">
-            Admin-only. The account will be pre-verified and ready to sign in.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Name */}
-            <div>
-              <label
-                htmlFor="name"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                Full Name
-              </label>
-              <input
-                id="name"
-                name="name"
-                placeholder="Jane Doe"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  clearError("name");
-                }}
-                disabled={pending}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:outline-none ${
-                  state.errors?.name || clientErrors.name
-                    ? "border-red-500 focus:ring-red-200 dark:focus:ring-red-800"
-                    : "border-gray-300 focus:ring-blue-200 dark:focus:ring-blue-800 dark:border-gray-600"
-                } bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-60`}
-              />
-              {(clientErrors.name || state.errors?.name) && (
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                  {clientErrors.name || state.errors!.name![0]}
-                </p>
-              )}
-            </div>
-
-            {/* Email */}
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                Email Address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="Enter their email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearError("email");
-                }}
-                disabled={pending}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:outline-none ${
-                  state.errors?.email || clientErrors.email
-                    ? "border-red-500 focus:ring-red-200 dark:focus:ring-red-800"
-                    : "border-gray-300 focus:ring-blue-200 dark:focus:ring-blue-800 dark:border-gray-600"
-                } bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-60`}
-              />
-              {(clientErrors.email || state.errors?.email) && (
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                  {clientErrors.email || state.errors!.email![0]}
-                </p>
-              )}
-            </div>
-
-            {/* Password */}
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                Password
-              </label>
-              <input
-                id="password"
-                title="password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  clearError("password");
-                }}
-                disabled={pending}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:outline-none ${
-                  state.errors?.password || clientErrors.password
-                    ? "border-red-500 focus:ring-red-200 dark:focus:ring-red-800"
-                    : "border-gray-300 focus:ring-blue-200 dark:focus:ring-blue-800 dark:border-gray-600"
-                } bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-60`}
-                placeholder="At least 8 chars, with letter, number, special"
-              />
-              {clientErrors.password && (
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                  {clientErrors.password}
-                </p>
-              )}
-              {state.errors?.password && (
-                <div className="mt-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                  <p className="text-sm font-medium text-red-800 dark:text-red-200 mb-1">
-                    Password requirements:
-                  </p>
-                  <ul className="text-sm text-red-700 dark:text-red-300 list-disc pl-5 space-y-1">
-                    {state.errors.password.map((err, i) => (
-                      <li key={i}>{err}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-
-            {/* Role */}
-            <div>
-              <label
-                htmlFor="role"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                Role
-              </label>
-              <select
-                id="role"
-                name="role"
-                value={role}
-                onChange={(e) => setRole(e.target.value as StaffRole)}
-                disabled={pending}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-60"
-              >
-                <option value="seller">
-                  Seller — products, orders, inventory
-                </option>
-                <option value="support">
-                  Support — customer issues, read-only orders
-                </option>
-                <option value="admin">
-                  Admin — full access, can create staff
-                </option>
-              </select>
-            </div>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
-              The account will be pre-verified. The staff member can add profile
-              details (phone, language, theme) after signing in.
-            </p>
-
-            <div className="flex gap-2 mt-6">
-              <SubmitButton pending={pending} />
-            </div>
-
-            {state.error && (
-              <div className="p-3 mt-2 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-lg text-center text-sm">
-                {state.error}
-              </div>
-            )}
-
-            {state.message && !state.errors && (
-              <div className="p-3 mt-2 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-lg text-center text-sm">
-                {state.message}
-              </div>
-            )}
-          </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Are you a customer?{" "}
-              <Link
-                href="/auth/sign_up"
-                className="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
-              >
-                Sign up here
-              </Link>
-            </p>
-          </div>
-        </div>
+  if (authLoading) {
+    return (
+      <div className="mx-auto max-w-lg py-24 text-center text-sm text-gray-500">
+        Loading your account…
       </div>
-    </div>
-  );
-}
+    );
+  }
 
-function SubmitButton({ pending }: { pending: boolean }) {
-  return (
-    <button
-      disabled={pending}
-      type="submit"
-      className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 flex items-center justify-center"
-    >
-      {pending ? (
-        <>
-          <svg
-            className="animate-spin -ml-1 mr-2 h-4 w-4 text-white"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
+  if (user?.role === "support") {
+    return (
+      <main className="mx-auto max-w-lg px-5 py-16">
+        <section className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <h1 className="text-2xl font-semibold">Create a seller account</h1>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            Support accounts cannot own stores. Sign in with a seller, customer,
+            or admin account to continue.
+          </p>
+          <Link
+            className="mt-6 inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
+            href="/auth/login"
           >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
+            Sign in with another account
+          </Link>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-lg px-5 py-12 sm:py-16">
+      <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+          Sell on Novaorizon
+        </p>
+        <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
+          {user ? "Create a store" : "Create your seller account"}
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
+          {user
+            ? `You’re signed in as ${user.email}. Create a store, then complete its business and delivery details.`
+            : "Create your account and first store. You can complete the business and delivery details in the next step."}
+        </p>
+
+        <form onSubmit={submit} className="mt-7 space-y-4">
+          {!user && (
+            <>
+              <label className="block space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+                Full name
+                <input
+                  className={inputClass}
+                  autoComplete="name"
+                  required
+                  minLength={3}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+                Email
+                <input
+                  className={inputClass}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+                Password
+                <input
+                  className={inputClass}
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <span className="block text-xs font-normal text-gray-500">
+                  Use a letter, a number, and a special character.
+                </span>
+              </label>
+            </>
+          )}
+
+          <label className="block space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+            Store name
+            <input
+              className={inputClass}
+              required
+              minLength={2}
+              maxLength={120}
+              autoComplete="organization"
+              value={businessName}
+              onChange={(event) => setBusinessName(event.target.value)}
             />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            />
-          </svg>
-          Creating Account...
-        </>
-      ) : (
-        "Create Staff Account"
-      )}
-    </button>
+          </label>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300"
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            {saving
+              ? "Creating…"
+              : user
+                ? "Create store and continue"
+                : "Create seller account and continue"}
+          </button>
+        </form>
+
+        {!user && (
+          <p className="mt-6 text-center text-sm text-gray-600 dark:text-gray-300">
+            Already have an account?{" "}
+            <Link
+              className="font-semibold text-blue-600 hover:underline"
+              href="/auth/login?callbackUrl=%2Fseller%2Fapply"
+            >
+              Sign in to create a store
+            </Link>
+          </p>
+        )}
+      </section>
+    </main>
   );
 }

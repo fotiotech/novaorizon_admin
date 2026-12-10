@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function SellerHomePage() {
-  redirect("/seller/catalog");
+  redirect("/dashboard/overview");
 }

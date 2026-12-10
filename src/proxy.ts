@@ -5,11 +5,12 @@ const SESSION_COOKIE = "session_admin";
 
 /**
  * Paths that render without any authentication check.
- * `/auth/sign_up` is deliberately not here — it creates staff accounts
- * and must be admin-gated (bootstrap via curl/mongosh on first run).
+ * Seller registration is public; it creates a seller account with an initial
+ * draft store. Staff roles are managed by an existing administrator.
  */
 const PUBLIC_PATHS = [
   "/auth/login",
+  "/auth/sign_up",
   "/auth/error",
   "/auth/unauthorized",
   "/auth/verify",
@@ -17,6 +18,13 @@ const PUBLIC_PATHS = [
 ];
 
 type AppRole = "customer" | "seller" | "admin" | "support";
+
+const SELLER_SHARED_ROUTES = new Set([
+  "/",
+  "/dashboard/overview",
+  "/catalog/products",
+  "/orders/orders",
+]);
 
 interface SessionClaims extends JWTPayload {
   sub: string;
@@ -142,15 +150,20 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (pathname === "/seller" || pathname.startsWith("/seller/")) {
-    if (claims.role === "seller" || claims.role === "admin") {
+  if (claims.role === "seller") {
+    if (
+      SELLER_SHARED_ROUTES.has(pathname) ||
+      pathname === "/seller" ||
+      pathname.startsWith("/seller/")
+    ) {
       return NextResponse.next();
     }
-    if (claims.role === "customer") {
-      if (pathname === "/seller/apply") return NextResponse.next();
-      return NextResponse.redirect(new URL("/seller/apply", nextUrl.origin));
-    }
     return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
+  }
+
+  if (claims.role === "customer") {
+    if (pathname === "/seller/apply") return NextResponse.next();
+    return NextResponse.redirect(new URL("/seller/apply", nextUrl.origin));
   }
 
   if (claims.role !== "admin") {

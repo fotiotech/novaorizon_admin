@@ -147,11 +147,9 @@ export const categoryLinks: MenuLink[] = [
 // ─────────────────────────────────────────────────────────────────────
 export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   {
-    title: "Seller tools",
+    title: "Store",
     roles: ["admin", "seller", "customer"],
     links: [
-      { name: "Catalog & listings", href: "/seller/catalog", icon: <Inventory2 />, roles: ["admin", "seller"] },
-      { name: "Orders", href: "/seller/orders", icon: <Receipt />, roles: ["admin", "seller"] },
       { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
       { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
     ],
@@ -159,27 +157,32 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   // ── 1. Dashboard & Analytics ──────────────────────────────────────
   {
     title: "Dashboard",
+    roles: ["admin", "seller"],
     links: [
       {
         name: "Overview",
         href: "/dashboard/overview",
         icon: <DashboardIcon />,
+        roles: ["admin", "seller"],
       },
-      { name: "Live", href: "/dashboard/live", icon: <AnalyticsIcon /> },
+      { name: "Live", href: "/dashboard/live", icon: <AnalyticsIcon />, roles: ["admin"] },
       {
         name: "Sales Analytics",
         href: "/dashboard/sales",
         icon: <Assessment />,
+        roles: ["admin"],
       },
       {
         name: "Customer Analytics",
         href: "/dashboard/customers",
         icon: <BarChart />,
+        roles: ["admin"],
       },
       {
         name: "Inventory Analytics",
         href: "/dashboard/inventory",
         icon: <Inventory />,
+        roles: ["admin"],
       },
     ],
   },
@@ -223,25 +226,29 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   // ── 4. Catalog & Product Management ───────────────────────────────
   {
     title: "Catalog",
+    roles: ["admin", "seller"],
     links: [
-      { name: "Products", href: "/catalog/products", icon: <Inventory2 /> },
+      { name: "Products", href: "/catalog/products", icon: <Inventory2 />, roles: ["admin", "seller"] },
       {
         name: "Categories",
         href: "/catalog/categories",
         icon: <Category />,
+        roles: ["admin"],
         children: categoryLinks,
       },
-      { name: "Brands", href: "/catalog/brands", icon: <Tag /> },
+      { name: "Brands", href: "/catalog/brands", icon: <Tag />, roles: ["admin"] },
       {
         name: "Attributes",
         href: "/catalog/attributes",
         icon: <Assignment />,
+        roles: ["admin"],
         children: attributeLinks,
       },
       {
         name: "Collections",
         href: "/catalog/collections",
         icon: <ImageIcon />,
+        roles: ["admin"],
       },
     ],
   },
@@ -270,20 +277,23 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   // ── 6. Orders & Fulfillment ───────────────────────────────────────
   {
     title: "Orders",
+    roles: ["admin", "seller"],
     links: [
       {
         name: "Orders",
         href: "/orders/orders",
         icon: <ShoppingBag />,
         showOrderCount: true,
+        roles: ["admin", "seller"],
       },
-      { name: "Drafts", href: "/orders/drafts", icon: <Description /> },
+      { name: "Drafts", href: "/orders/drafts", icon: <Description />, roles: ["admin"] },
       {
         name: "Fulfillment",
         href: "/orders/fulfillment",
         icon: <LocalShipping />,
+        roles: ["admin"],
       },
-      { name: "Invoices", href: "/orders/invoices", icon: <Receipt /> },
+      { name: "Invoices", href: "/orders/invoices", icon: <Receipt />, roles: ["admin"] },
     ],
   },
 

@@ -1,5 +1,5 @@
-import AdminOverview from "./dashboard/overview/page";
+import { redirect } from "next/navigation";
 
-export default function Overview() {
-  return <AdminOverview />;
+export default function WorkspaceHomePage() {
+  redirect("/dashboard/overview");
 }

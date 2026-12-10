@@ -40,6 +40,9 @@ import { ConfirmDialog } from "@/components/ux/ConfirmDialog";
 import { BottomSheet } from "@/components/ux/BottomSheet";
 import { PopoverMenu } from "@/components/ux/PopoverMenu";
 import { toast } from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import SellerCatalogContent from "@/components/seller/SellerCatalogContent";
+import { getSelectedSellerStoreId } from "@/lib/api/seller";
 
 interface Product {
   _id: string;
@@ -255,7 +258,7 @@ const EmptyState = memo(function EmptyState({
   );
 });
 
-export default function ProductsPage() {
+function AdminProductsPage() {
   const router = useRouter();
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -1570,5 +1573,17 @@ export default function ProductsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ProductsPage() {
+  const { user } = useAuth();
+  const useStoreCatalog =
+    user?.role === "seller" ||
+    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  return useStoreCatalog ? (
+    <SellerCatalogContent />
+  ) : (
+    <AdminProductsPage />
   );
 }
