@@ -28,6 +28,7 @@ import { useUnreadOrderNotifications } from "@/app/(root)/settings/notifications
 import { OrderDetailsContent } from "./_component/OrderDetailsPage";
 import { useAuth } from "@/hooks/useAuth";
 import SellerOrdersContent from "@/components/seller/SellerOrdersContent";
+import { useSellerStoreWorkspace } from "@/hooks/useSellerStoreWorkspace";
 import {
   nextStatuses,
   normalizeOrderStatus,
@@ -963,8 +964,11 @@ const AllOrderPage = () => {
 
 export default function OrdersPage() {
   const { user } = useAuth();
-  const useStoreOrders = user?.role === "seller";
-  return useStoreOrders ? (
+  const storeWorkspace = useSellerStoreWorkspace(user?.role);
+  if (storeWorkspace === null) {
+    return <div className="py-16 text-center text-sm text-muted-foreground">Loading workspace…</div>;
+  }
+  return storeWorkspace ? (
     <SellerOrdersContent />
   ) : (
     <AllOrderPage />

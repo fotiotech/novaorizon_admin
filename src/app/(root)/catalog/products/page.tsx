@@ -42,6 +42,7 @@ import { PopoverMenu } from "@/components/ux/PopoverMenu";
 import { toast } from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import SellerCatalogContent from "@/components/seller/SellerCatalogContent";
+import { useSellerStoreWorkspace } from "@/hooks/useSellerStoreWorkspace";
 
 interface Product {
   _id: string;
@@ -1577,8 +1578,11 @@ function AdminProductsPage() {
 
 export default function ProductsPage() {
   const { user } = useAuth();
-  const useStoreCatalog = user?.role === "seller";
-  return useStoreCatalog ? (
+  const storeWorkspace = useSellerStoreWorkspace(user?.role);
+  if (storeWorkspace === null) {
+    return <div className="py-16 text-center text-sm text-muted-foreground">Loading workspace…</div>;
+  }
+  return storeWorkspace ? (
     <SellerCatalogContent />
   ) : (
     <AdminProductsPage />

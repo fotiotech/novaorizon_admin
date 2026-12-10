@@ -13,11 +13,13 @@ import Select, { MultiValue } from "react-select";
 import FilesUploader from "../../../../../components/FilesUploader";
 import { getBrands } from "@/lib/api/brand";
 import { getCarriers } from "@/lib/api/carrier";
+import { getSellerCarriers } from "@/lib/api/seller";
 import { listCategories } from "@/lib/api/category";
 import { Brand } from "@/constant/types";
 import RichTextEditorWrapper from "./RichTextEditorWrapper";
 import { BottomSheet } from "@/components/ux/DescBottomSheet";
 import { useFileUploader } from "@/hooks/useFileUploader";
+import api from "@/lib/api";
 
 interface Carrier {
   _id: string;
@@ -72,18 +74,22 @@ const isTagsCode = (code: string): boolean => {
 // Category picker
 // ------------------------------------------------------------------
 const CategoryField: React.FC<{
+  code: string;
   field: unknown;
   name?: string;
   isRequired?: boolean;
   handleAttributeChange: (code: string, value: any) => void;
-}> = ({ field, name, isRequired, handleAttributeChange }) => {
+  sellerMode?: boolean;
+}> = ({ code, field, name, isRequired, handleAttributeChange, sellerMode = false }) => {
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     let active = true;
-    listCategories()
+    (sellerMode
+      ? api.get("/catalog/categories/tree").then((response) => response.data?.data ?? [])
+      : listCategories())
       .then((rows) => {
         if (active) setCategories(Array.isArray(rows) ? rows : []);
       })
@@ -96,21 +102,27 @@ const CategoryField: React.FC<{
     return () => {
       active = false;
     };
-  }, []);
+  }, [sellerMode]);
 
   const options = useMemo(() => {
     const out: { value: string; label: string }[] = [];
-    const walk = (nodes: any[], depth = 0) => {
-      for (const node of nodes || []) {
+    const rows: any[] = Array.isArray(categories) ? categories : [];
+    const byParent = new Map<string, any[]>();
+    rows.forEach((row) => {
+      const parent = String(row.parentId ?? row.parent_id ?? "");
+      byParent.set(parent, [...(byParent.get(parent) ?? []), row]);
+    });
+    const walk = (parentId = "", depth = 0) => {
+      for (const node of byParent.get(parentId) ?? []) {
         if (!node?._id) continue;
         out.push({
           value: String(node._id),
           label: `${"— ".repeat(depth)}${node.name || "Unnamed category"}`,
         });
-        walk(node.children || [], depth + 1);
+        walk(String(node._id), depth + 1);
       }
     };
-    walk(categories);
+    walk();
     return out;
   }, [categories]);
 
@@ -143,7 +155,7 @@ const CategoryField: React.FC<{
         options={options}
         value={selected}
         onChange={(option) =>
-          handleAttributeChange("categoryId", option?.value ?? null)
+          handleAttributeChange(code, option?.value ?? null)
         }
         styles={selectStyles(floated)}
         classNamePrefix="react-select"
@@ -186,6 +198,7 @@ interface FieldProps {
   unitFamily?: { id: string; name: string } | null;
   units?: any[];
   isRequired?: boolean;
+  sellerMode?: boolean;
 }
 
 // ------------------------------------------------------------------
@@ -602,6 +615,7 @@ const Fields: React.FC<FieldProps> = React.memo(
     unitFamily,
     units,
     isRequired,
+    sellerMode = false,
   }) => {
     const [brands, setBrands] = useState<Brand[]>([]);
     const [carriers, setCarriers] = useState<Carrier[]>([]);
@@ -613,11 +627,15 @@ const Fields: React.FC<FieldProps> = React.memo(
       const loadOptions = async () => {
         try {
           if (code === "brand") {
-            const data = await getBrands();
+            const data = sellerMode
+              ? (await api.get("/catalog/brands")).data?.data?.filter((brand: any) => brand.status === "active") ?? []
+              : await getBrands();
             if (isActive) setBrands(data);
           }
           if (code === "carrier") {
-            const data = await getCarriers();
+            const data = sellerMode
+              ? await getSellerCarriers()
+              : await getCarriers();
             if (isActive) setCarriers(data);
           }
         } catch (err) {
@@ -629,7 +647,7 @@ const Fields: React.FC<FieldProps> = React.memo(
       return () => {
         isActive = false;
       };
-    }, [code]);
+    }, [code, sellerMode]);
 
     const brandOptions = useMemo(
       () =>
@@ -714,13 +732,15 @@ const Fields: React.FC<FieldProps> = React.memo(
       (type === "textarea" && code !== "description");
 
     const renderField = () => {
-      if (code === "categoryId") {
+      if (type === "category") {
         return (
           <CategoryField
+            code={code}
             field={field}
             name={name}
             isRequired={isRequired}
             handleAttributeChange={handleAttributeChange}
+            sellerMode={sellerMode}
           />
         );
       }

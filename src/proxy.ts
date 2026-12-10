@@ -153,6 +153,9 @@ export default async function proxy(request: NextRequest) {
   if (claims.role === "seller") {
     if (
       SELLER_SHARED_ROUTES.has(pathname) ||
+      pathname === "/catalog/products/new" ||
+      pathname.startsWith("/catalog/products/edit/") ||
+      pathname.startsWith("/catalog/products/list/") ||
       pathname === "/seller" ||
       pathname.startsWith("/seller/")
     ) {
@@ -170,9 +173,29 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
   }
 
-  // Platform administrators manage stores from the platform area. Store-owner
-  // routes belong to seller accounts only.
-  if (pathname === "/seller" || pathname.startsWith("/seller/")) {
+  // Shared store views live at the same route for admins and sellers. Keep
+  // compatibility redirects for older seller-only paths while preserving the
+  // store-specific shipping, payout, and setup routes.
+  const sharedRoute = pathname === "/seller"
+    ? "/dashboard/overview"
+    : pathname === "/seller/catalog"
+      ? "/catalog/products"
+      : pathname === "/seller/orders"
+        ? "/orders/orders"
+        : pathname === "/seller/catalog/products/new"
+          ? "/catalog/products/new"
+          : pathname.startsWith("/seller/catalog/products/list/")
+            ? pathname.replace("/seller/catalog/products/list/", "/catalog/products/list/")
+            : null;
+  if (sharedRoute) {
+    const redirectUrl = new URL(sharedRoute, nextUrl.origin);
+    redirectUrl.search = nextUrl.search;
+    return NextResponse.redirect(redirectUrl);
+  }
+  if (
+    pathname.startsWith("/seller/") &&
+    !["/seller/apply", "/seller/shipping", "/seller/payments"].includes(pathname)
+  ) {
     return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
   }
 

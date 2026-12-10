@@ -24,13 +24,13 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     "/dashboard/overview",
     "/catalog/products",
     "/orders/orders",
-  ].includes(pathname ?? "");
+  ].includes(pathname ?? "") || pathname === "/catalog/products/new" || Boolean(pathname?.startsWith("/catalog/products/edit/") || pathname?.startsWith("/catalog/products/list/"));
   const hasStoreContext = Boolean(
     pathname?.startsWith("/seller") ||
-      (user?.role === "seller" && isSharedStoreRoute),
+      ((user?.role === "seller" || user?.role === "admin") && isSharedStoreRoute),
   );
   const needsStoreContext = Boolean(
-    hasStoreContext && user?.role === "seller",
+    hasStoreContext && (user?.role === "seller" || user?.role === "admin"),
   );
   const markSellerPortalReady = useCallback(() => setSellerPortalReady(true), []);
 

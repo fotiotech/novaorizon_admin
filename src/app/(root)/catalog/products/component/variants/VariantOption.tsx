@@ -18,6 +18,7 @@ interface Attribute {
   name: string;
   options?: string[];
   type: string;
+  isOffer?: boolean;
 }
 interface Variant {
   [key: string]: string | number | string[] | null | undefined;
@@ -30,6 +31,7 @@ interface VariantsManagerProps {
   product?: any;
   attributes?: Attribute[];
   variantFields?: Attribute[];
+  sellerMode?: boolean;
   onUpdate: (field: string, value: any) => void;
 }
 
@@ -235,11 +237,18 @@ const ImagePreviewGrid: React.FC<{ files: string[] }> = ({ files }) => {
 };
 
 const VariantsManager: React.FC<VariantsManagerProps> = memo(
-  ({ productId, product, attributes = [], variantFields = [], onUpdate }) => {
+  ({ productId, product, attributes = [], variantFields = [], sellerMode = false, onUpdate }) => {
+    const visibleVariantFields = useMemo(
+      () => sellerMode
+        ? variantFields.filter((field) => field.isOffer !== true)
+        : variantFields,
+      [variantFields, sellerMode],
+    );
     // Built-ins plus any category attributes flagged as variant fields.
     const allVariantFields = useMemo(() => {
       const map = new Map<string, Attribute>();
-      [...builtInVariantFields, ...variantFields].forEach((field) => {
+      const builtIns = sellerMode ? [] : builtInVariantFields;
+      [...builtIns, ...visibleVariantFields].forEach((field) => {
         const code = normalizeCode(field.code);
         if (!code) return;
         map.set(code, {
@@ -251,7 +260,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         });
       });
       return Array.from(map.values());
-    }, [variantFields]);
+    }, [sellerMode, visibleVariantFields]);
 
     // ---- Variants straight from the product (no local mirror) ----------
     const savedVariants = useMemo<any[]>(() => {
@@ -292,7 +301,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         "_id",
       ]);
       const axisCodes = new Set(attributes.map((attribute) => normalizeCode(attribute.code)));
-      variantFields.forEach((field) => {
+      visibleVariantFields.forEach((field) => {
         const code = normalizeCode(field.code);
         if (!axisCodes.has(code)) reserved.add(code);
       });
@@ -308,7 +317,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         });
       });
       return Array.from(seen);
-    }, [savedVariants, attributes, variantFields]);
+    }, [savedVariants, attributes, visibleVariantFields]);
 
     const selectedThemeCodes = useMemo<string[]>(() => {
       const attrCodes = new Set(attributes.map((a) => normalizeCode(a.code)));

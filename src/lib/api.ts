@@ -1,4 +1,5 @@
 import axios from "axios";
+import { PLATFORM_STORE_CONTEXT, SELLER_STORE_STORAGE_KEY } from "@/lib/store-context";
 
 export const api = axios.create({
   baseURL: `${process.env.NEXT_PUBLIC_SERVER_URL}/api`,
@@ -15,8 +16,8 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined" && config.url?.includes("/sellers/me")) {
-    const storeId = window.localStorage.getItem("novaorizon.activeSellerStoreId");
-    if (storeId) config.headers.set("x-seller-store-id", storeId);
+    const storeId = window.localStorage.getItem(SELLER_STORE_STORAGE_KEY);
+    if (storeId && storeId !== PLATFORM_STORE_CONTEXT) config.headers.set("x-seller-store-id", storeId);
   }
   return config;
 });

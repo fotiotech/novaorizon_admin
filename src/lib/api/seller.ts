@@ -1,4 +1,19 @@
 import api from "@/lib/api";
+import {
+  getSelectedSellerStoreId,
+  isPlatformStoreContext,
+  PLATFORM_STORE_CONTEXT,
+  SELLER_STORE_STORAGE_KEY,
+  setPlatformStoreContext,
+} from "@/lib/store-context";
+
+export {
+  getSelectedSellerStoreId,
+  isPlatformStoreContext,
+  PLATFORM_STORE_CONTEXT,
+  SELLER_STORE_STORAGE_KEY,
+  setPlatformStoreContext,
+};
 
 export interface SellerApplicationInput {
   businessName: string;
@@ -20,8 +35,6 @@ export interface SellerApplicationInput {
   deliveryInstructions?: string;
 }
 
-export const SELLER_STORE_STORAGE_KEY = "novaorizon.activeSellerStoreId";
-
 export function setSelectedSellerStoreId(storeId: string) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(SELLER_STORE_STORAGE_KEY, storeId);
@@ -30,11 +43,6 @@ export function setSelectedSellerStoreId(storeId: string) {
 export function clearSelectedSellerStoreId() {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(SELLER_STORE_STORAGE_KEY);
-}
-
-export function getSelectedSellerStoreId(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(SELLER_STORE_STORAGE_KEY);
 }
 
 export async function getMySellerStores() {
@@ -64,11 +72,45 @@ export async function getSellerListings() {
   return res.data?.data ?? [];
 }
 
+export async function getSellerCarriers() {
+  const res = await api.get("/sellers/me/carriers");
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function createSellerCarrier(input: Record<string, unknown>) {
+  const res = await api.post("/sellers/me/carriers", input);
+  return res.data?.data ?? null;
+}
+
+export async function updateSellerCarrier(id: string, input: Record<string, unknown>) {
+  const res = await api.patch(`/sellers/me/carriers/${encodeURIComponent(id)}`, input);
+  return res.data?.data ?? null;
+}
+
+export async function deleteSellerCarrier(id: string) {
+  const res = await api.delete(`/sellers/me/carriers/${encodeURIComponent(id)}`);
+  return res.data;
+}
+
 export async function lookupSellerBarcode(barcode: string, type?: string) {
   const res = await api.get(`/sellers/me/catalog/barcode/${encodeURIComponent(barcode)}`, {
     params: type ? { type } : undefined,
   });
   return res.data?.data;
+}
+
+export async function searchSellerCatalog(query: string) {
+  const res = await api.get("/sellers/me/catalog/search", {
+    params: { q: query.trim() },
+  });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function getSellerCatalogProduct(productId: string) {
+  const res = await api.get(
+    `/sellers/me/catalog/products/${encodeURIComponent(productId)}`,
+  );
+  return res.data?.data ?? null;
 }
 
 export async function getSellerCatalogSchema(categoryId: string) {
@@ -157,6 +199,27 @@ export async function createSellerCatalogProduct(input: Record<string, unknown>)
   return res.data?.data;
 }
 
+export async function updateSellerCreatedProduct(productId: string, input: Record<string, unknown>) {
+  const res = await api.patch(
+    `/sellers/me/catalog-products/${encodeURIComponent(productId)}`,
+    input,
+  );
+  return res.data?.data ?? null;
+}
+
+export async function getSellerProductEditRequest(productId: string) {
+  const res = await api.get(`/sellers/me/catalog/products/${encodeURIComponent(productId)}/edit-request`);
+  return res.data?.data ?? null;
+}
+
+export async function submitSellerProductEditRequest(productId: string, changes: Record<string, unknown>) {
+  const res = await api.post(
+    `/sellers/me/catalog/products/${encodeURIComponent(productId)}/edit-request`,
+    { changes },
+  );
+  return res.data?.data ?? null;
+}
+
 export async function getSellerReviewQueues() {
   const brands = await api.get("/sellers/admin/brand-requests", {
     params: { status: "pending" },
@@ -171,8 +234,18 @@ export async function getAdminSellerStores(params: { status?: string; search?: s
   return res.data?.data ?? [];
 }
 
+export async function createAdminSellerStore(input: { businessName: string }) {
+  const res = await api.post("/sellers/admin/stores", { businessName: input.businessName.trim() });
+  return res.data?.data ?? null;
+}
+
 export async function getAdminSellerStore(sellerId: string) {
   const res = await api.get(`/sellers/admin/stores/${encodeURIComponent(sellerId)}`);
+  return res.data?.data ?? null;
+}
+
+export async function updateAdminSellerStore(sellerId: string, input: Record<string, unknown>) {
+  const res = await api.patch(`/sellers/admin/stores/${encodeURIComponent(sellerId)}`, input);
   return res.data?.data ?? null;
 }
 

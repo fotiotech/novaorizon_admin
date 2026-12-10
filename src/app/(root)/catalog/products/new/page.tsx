@@ -11,10 +11,14 @@ import {
   getOrCreateNewProductDraftKey,
   clearNewProductDraftKey,
 } from "@/app/lib/products/draftKeys";
+import { useAuth } from "@/hooks/useAuth";
+import { useSellerStoreWorkspace } from "@/hooks/useSellerStoreWorkspace";
 
 type DraftState = "checking" | "found" | "accepted" | "none";
 
 export default function CreateProductPage() {
+  const { user, loading: authLoading } = useAuth();
+  const storeWorkspace = useSellerStoreWorkspace(user?.role);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [draftState, setDraftState] = useState<DraftState>("checking");
   const [draftCategoryId, setDraftCategoryId] = useState<string | null>(null);
@@ -23,6 +27,11 @@ export default function CreateProductPage() {
   // On mount, check whether a draft already exists for this session's
   // new-product key.
   useEffect(() => {
+    if (storeWorkspace === null) return;
+    if (storeWorkspace) {
+      setDraftState("none");
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -54,7 +63,7 @@ export default function CreateProductPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user?.role, storeWorkspace]);
 
   const handleContinueWithDraft = () => {
     setDraftState("accepted");
@@ -78,7 +87,7 @@ export default function CreateProductPage() {
     }
   };
 
-  if (draftState === "checking") {
+  if (authLoading || storeWorkspace === null || (!storeWorkspace && draftState === "checking")) {
     return (
       <Box
         display="flex"
@@ -131,8 +140,8 @@ export default function CreateProductPage() {
     categoryId ?? (draftState === "accepted" ? draftCategoryId : null);
 
   if (!effectiveCategoryId) {
-    return <CategorySelector onSelect={setCategoryId} />;
+    return <CategorySelector onSelect={setCategoryId} sellerMode={storeWorkspace} />;
   }
 
-  return <ProductForm initialCategoryId={effectiveCategoryId} />;
+  return <ProductForm initialCategoryId={effectiveCategoryId} sellerMode={storeWorkspace} />;
 }

@@ -69,7 +69,7 @@ export default function SellerApplicationPage() {
         deliveryRegions: seller.deliveryRegions ?? [],
         pickupAddress: { ...emptyForm.pickupAddress, ...seller.pickupAddress },
       });
-      if (seller.status === "approved") router.replace("/dashboard/overview");
+      if (seller.status === "approved") router.replace(user?.role === "admin" ? "/seller/shipping" : "/dashboard/overview");
     })().catch((error) => {
         if (error?.response?.status === 401) {
           router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/seller/apply")}`);
@@ -168,7 +168,10 @@ export default function SellerApplicationPage() {
         </section>
 
         <section className="space-y-4 border-t border-border pt-5">
-          <h2 className="font-semibold">Pickup and delivery</h2>
+          <div>
+            <h2 className="font-semibold">Shipping details</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Set your pickup point, delivery coverage, and default store delivery terms. After activation, manage carriers from Store → Shipping details.</p>
+          </div>
           <Field label="Pickup address"><input className={inputClass} required value={form.pickupAddress.street} onChange={(e) => updateAddress("street", e.target.value)} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="City"><input className={inputClass} required value={form.pickupAddress.city} onChange={(e) => updateAddress("city", e.target.value)} /></Field>

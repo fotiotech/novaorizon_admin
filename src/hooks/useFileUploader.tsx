@@ -8,7 +8,7 @@ type FailedUpload = { file: File; error: string };
 export type InFlightUpload = { url: string; progress: number };
 
 /**
- * Uploads files via the direct `POST /api/upload/s3` endpoint.
+ * Uploads files via the direct `POST /api/upload/s3` endpoint (admin or active seller).
  *
  * `instanceId` and `subfolder` are forwarded to the backend, which uses
  * them to build a nested S3 key:

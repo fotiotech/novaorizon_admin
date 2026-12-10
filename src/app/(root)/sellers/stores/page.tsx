@@ -3,10 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { Add } from "@mui/icons-material";
 import { getAdminSellerStores } from "@/lib/api/seller";
 
 function storeStatus(status: string) {
-  return status === "approved" ? "Active" : status === "suspended" ? "Suspended" : status;
+  if (status === "approved") return "Active";
+  if (status === "suspended") return "Suspended";
+  if (status === "draft") return "Setup incomplete";
+  if (status === "pending") return "Pending";
+  if (status === "rejected") return "Needs update";
+  return status;
 }
 
 export default function SellerStoresPage() {
@@ -31,10 +37,13 @@ export default function SellerStoresPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-primary">Marketplace</p>
-        <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Seller stores</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Review store details and activity. Suspending a store hides its offers and prevents new listings and orders; existing orders remain available to resolve.</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">Marketplace</p>
+          <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Seller stores</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Review store details and activity. Suspending a store hides its offers and prevents new listings and orders; existing orders remain available to resolve.</p>
+        </div>
+        <Link href="/sellers/stores/create" className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Add fontSize="small" /> Create store</Link>
       </header>
 
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row">
@@ -58,7 +67,10 @@ export default function SellerStoresPage() {
         >
           <option value="all">All stores</option>
           <option value="active">Active</option>
+          <option value="draft">Setup incomplete</option>
+          <option value="pending">Pending</option>
           <option value="suspended">Suspended</option>
+          <option value="rejected">Needs update</option>
         </select>
       </section>
 
@@ -83,7 +95,7 @@ export default function SellerStoresPage() {
                     <h2 className="text-lg font-semibold">{store.businessName}</h2>
                     <p className="mt-1 text-sm text-muted-foreground">{owner.name || store.legalName} · {store.email}</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${store.status === "suspended" ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${store.status === "suspended" ? "bg-destructive/10 text-destructive" : store.status === "approved" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>
                     {storeStatus(store.status)}
                   </span>
                 </div>

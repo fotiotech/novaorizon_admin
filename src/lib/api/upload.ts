@@ -22,7 +22,7 @@ export interface UploadOptions {
 }
 
 /**
- * POST /api/upload/s3 — admin only.
+ * POST /api/upload/s3 — admin or active seller.
  *
  * Multipart upload to the API server (which pushes to S3 via the AWS SDK).
  * `instanceId` and `subfolder` are forwarded as form fields and used by the
@@ -59,6 +59,8 @@ export function uploadFile(
     xhr.withCredentials = true;
     // This request bypasses the axios instance, so carry its audience header.
     xhr.setRequestHeader("x-auth-audience", "admin");
+    const sellerStoreId = window.localStorage.getItem("novaorizon.activeSellerStoreId");
+    if (sellerStoreId) xhr.setRequestHeader("x-seller-store-id", sellerStoreId);
     xhr.timeout = 120_000;
 
     if (opts.onProgress) {

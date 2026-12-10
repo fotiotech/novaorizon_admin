@@ -8,8 +8,9 @@ export const AttributeField: React.FC<{
   field: any;
   handleAttributeChange: (field: string, value: any) => void;
   units: any[];
+  sellerMode?: boolean;
 }> = React.memo(
-  ({ productId, attribute, field, handleAttributeChange, units }) => {
+  ({ productId, attribute, field, handleAttributeChange, units, sellerMode }) => {
     if (!attribute || !attribute.code) return null;
     const { code, name, type, options, isRequired, unitFamily } = attribute;
 
@@ -25,6 +26,7 @@ export const AttributeField: React.FC<{
         productId={productId}
         unitFamily={unitFamily as any}
         units={units}
+        sellerMode={sellerMode}
       />
     );
   },

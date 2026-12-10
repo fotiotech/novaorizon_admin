@@ -24,6 +24,8 @@ export interface ApiProduct {
   images?: string[];
   tags?: string[];
   status?: ProductStatus | string | { value?: string } | null;
+  reviewStatus?: "approved" | "pending_review" | "changes_requested";
+  reviewNote?: string | null;
   createdAt?: string;
   updatedAt?: string;
   [k: string]: any;
@@ -45,10 +47,60 @@ export interface ProductActionResult {
   error?: string;
 }
 
+export interface ProductEditRequest {
+  _id: string;
+  sellerId: ApiProductRef | string;
+  productId: ApiProduct | string;
+  changes: Record<string, unknown>;
+  status: "pending_review" | "changes_requested" | "approved";
+  reviewNote?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface CreateOrUpdateResult {
   success: boolean;
   data?: ApiProduct;
   error?: string;
+}
+
+export async function getProductReviewQueue(): Promise<ApiProduct[]> {
+  const res = await api.get<{ data: ApiProduct[] }>("/products/review-queue");
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function reviewSellerProduct(
+  id: string,
+  action: "approve" | "request_edits",
+  note = "",
+): Promise<ProductActionResult> {
+  try {
+    const res = await api.patch<{ data: ApiProduct }>(`/products/${encodeURIComponent(id)}/review`, { action, note });
+    return { success: true, data: res.data?.data };
+  } catch (err) {
+    return { success: false, error: toMessage(err) };
+  }
+}
+
+export async function getSellerProductEditRequests(): Promise<ProductEditRequest[]> {
+  const res = await api.get<{ data: ProductEditRequest[] }>("/products/edit-requests");
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function reviewSellerProductEditRequest(
+  requestId: string,
+  action: "approve" | "request_edits",
+  note = "",
+): Promise<ProductActionResult> {
+  try {
+    const res = await api.patch<{ data: ProductEditRequest }>(
+      `/products/edit-requests/${encodeURIComponent(requestId)}/review`,
+      { action, note },
+    );
+    return { success: true, data: res.data?.data };
+  } catch (err) {
+    return { success: false, error: toMessage(err) };
+  }
 }
 
 function toMessage(err: any): string {

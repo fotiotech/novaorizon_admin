@@ -16,6 +16,7 @@ import {
 import { Doughnut } from "react-chartjs-2";
 import { useAuth } from "@/hooks/useAuth";
 import SellerDashboardContent from "@/components/seller/SellerDashboardContent";
+import { useSellerStoreWorkspace } from "@/hooks/useSellerStoreWorkspace";
 import {
   Person2,
   Inventory2,
@@ -673,8 +674,11 @@ function AdminDashboardContent() {
 
 export default function DashboardOverview() {
   const { user } = useAuth();
-  const useStoreDashboard = user?.role === "seller";
-  return useStoreDashboard ? (
+  const storeWorkspace = useSellerStoreWorkspace(user?.role);
+  if (storeWorkspace === null) {
+    return <div className="py-16 text-center text-sm text-muted-foreground">Loading workspace…</div>;
+  }
+  return storeWorkspace ? (
     <SellerDashboardContent />
   ) : (
     <AdminDashboardContent />

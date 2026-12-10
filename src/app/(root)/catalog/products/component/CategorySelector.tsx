@@ -9,6 +9,7 @@ import React, {
   useCallback,
 } from "react";
 import { listCategories } from "@/lib/api/category";
+import api from "@/lib/api";
 import {
   Check,
   Close,
@@ -28,6 +29,7 @@ interface Category {
 interface CategorySelectorProps {
   initialCategoryId?: string;
   onSelect: (categoryId: string) => void;
+  sellerMode?: boolean;
 }
 
 const getParentId = (c: Category): string | null => {
@@ -38,6 +40,7 @@ const getParentId = (c: Category): string | null => {
 const CategorySelector: React.FC<CategorySelectorProps> = ({
   initialCategoryId,
   onSelect,
+  sellerMode = false,
 }) => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +58,9 @@ const CategorySelector: React.FC<CategorySelectorProps> = ({
     const load = async () => {
       try {
         setLoading(true);
-        const data = await listCategories();
+        const data = sellerMode
+          ? (await api.get("/catalog/categories/tree")).data?.data ?? []
+          : await listCategories();
         setCategories(data);
       } catch {
         setError("Failed to load categories.");
@@ -64,7 +69,7 @@ const CategorySelector: React.FC<CategorySelectorProps> = ({
       }
     };
     load();
-  }, []);
+  }, [sellerMode]);
 
   // -----------------------------------------------------------------
   // Lookup tables

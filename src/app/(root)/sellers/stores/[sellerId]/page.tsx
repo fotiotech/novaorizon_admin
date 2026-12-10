@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { cancelAdminSellerFulfillment, getAdminSellerStore, reconcileAdminSellerPayoutBatch, transferAdminSellerStoreOwner, updateAdminSellerStatus } from "@/lib/api/seller";
+import { cancelAdminSellerFulfillment, getAdminSellerStore, reconcileAdminSellerPayoutBatch, transferAdminSellerStoreOwner, updateAdminSellerStatus, updateAdminSellerStore } from "@/lib/api/seller";
 import StatePill from "@/components/seller/StatePill";
 
 const inputClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
@@ -25,6 +25,8 @@ export default function SellerStoreDetailsPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerTransferBusy, setOwnerTransferBusy] = useState(false);
   const [ownerTransferConfirm, setOwnerTransferConfirm] = useState(false);
+  const [detailsDraft, setDetailsDraft] = useState<any>(null);
+  const [detailsSaving, setDetailsSaving] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -103,12 +105,54 @@ export default function SellerStoreDetailsPage() {
     }
   };
 
+  const saveStoreDetails = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!detailsDraft) return;
+    setDetailsSaving(true);
+    try {
+      await updateAdminSellerStore(sellerId, {
+        ...detailsDraft,
+        deliveryRegions: String(detailsDraft.deliveryRegions ?? "").split(",").map((region: string) => region.trim()).filter(Boolean),
+        deliveryFee: Number(detailsDraft.deliveryFee),
+        freeDeliveryThreshold: detailsDraft.freeDeliveryThreshold === "" ? null : Number(detailsDraft.freeDeliveryThreshold),
+        estimatedDeliveryDays: Number(detailsDraft.estimatedDeliveryDays),
+      });
+      toast.success("Store details updated.");
+      setDetailsDraft(null);
+      await reload();
+    } catch (error: any) {
+      const fieldErrors = error?.response?.data?.fieldErrors;
+      toast.error(error?.response?.data?.error || Object.values(fieldErrors ?? {}).flat().join(" ") || "Could not update store details.");
+    } finally {
+      setDetailsSaving(false);
+    }
+  };
+
   if (loading) return <p className="py-20 text-center text-sm text-muted-foreground">Loading store…</p>;
   if (!data?.seller) return <div className="space-y-4"><Link href="/sellers/stores" className="text-sm text-primary">← Seller stores</Link><p className="py-16 text-center text-sm text-muted-foreground">Store not found.</p></div>;
 
   const { seller, listings = [], orders = [], payoutBatches = [] } = data;
   const owner = typeof seller.ownerUserId === "object" ? seller.ownerUserId : {};
   const suspended = seller.status === "suspended";
+  const startEditDetails = () => setDetailsDraft({
+    businessName: seller.businessName ?? "",
+    legalName: seller.legalName ?? "",
+    email: seller.email ?? "",
+    phone: seller.phone ?? "",
+    website: seller.website ?? "",
+    registrationNumber: seller.registrationNumber ?? "",
+    pickupAddress: {
+      street: seller.pickupAddress?.street ?? "",
+      city: seller.pickupAddress?.city ?? "",
+      region: seller.pickupAddress?.region ?? "",
+      country: seller.pickupAddress?.country ?? "CM",
+    },
+    deliveryRegions: (seller.deliveryRegions ?? []).join(", "),
+    deliveryFee: Number(seller.deliveryFee ?? 0),
+    freeDeliveryThreshold: seller.freeDeliveryThreshold == null ? "" : Number(seller.freeDeliveryThreshold),
+    estimatedDeliveryDays: Number(seller.estimatedDeliveryDays ?? 3),
+    deliveryInstructions: seller.deliveryInstructions ?? "",
+  });
 
   return (
     <div className="space-y-6">
@@ -120,17 +164,22 @@ export default function SellerStoreDetailsPage() {
             <h1 className="mt-2 text-2xl font-semibold">{seller.businessName}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{seller.legalName} · {seller.slug}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => { setReason(""); setAction(suspended ? "approved" : "suspended"); }}
-            className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${suspended ? "bg-primary text-primary-foreground" : "border border-destructive/30 text-destructive hover:bg-destructive/5"}`}
-          >
-            {suspended ? "Reactivate store" : "Suspend store"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={startEditDetails} className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted">Edit store</button>
+            {seller.status !== "draft" && (
+              <button
+                type="button"
+                onClick={() => { setReason(""); setAction(suspended ? "approved" : "suspended"); }}
+                className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${suspended ? "bg-primary text-primary-foreground" : "border border-destructive/30 text-destructive hover:bg-destructive/5"}`}
+              >
+                {suspended ? "Reactivate store" : "Suspend store"}
+              </button>
+            )}
+          </div>
         </div>
         {seller.statusNote && <p className="mt-4 rounded-lg bg-muted p-3 text-sm">Current status note: {seller.statusNote}</p>}
         <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3">
-          <Info label="Status" value={suspended ? "Suspended" : "Active"} />
+          <Info label="Status" value={seller.status === "approved" ? "Active" : seller.status === "draft" ? "Setup incomplete" : String(seller.status)} />
           <Info label="Account owner" value={owner.name || "—"} />
           <Info label="Owner email" value={owner.email || seller.email} />
           <Info label="Store phone" value={seller.phone || "—"} />
@@ -141,10 +190,47 @@ export default function SellerStoreDetailsPage() {
         </div>
       </section>
 
+      {detailsDraft && (
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
+          <div className="mb-5">
+            <h2 className="text-lg font-semibold">Edit store details</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Update the store profile and shipping defaults. Ownership and payout details have their own controls.</p>
+          </div>
+          <form onSubmit={saveStoreDetails} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <EditField label="Store name"><input className={inputClass} required maxLength={120} value={detailsDraft.businessName} onChange={(event) => setDetailsDraft({ ...detailsDraft, businessName: event.target.value })} /></EditField>
+              <EditField label="Legal business name"><input className={inputClass} required maxLength={160} value={detailsDraft.legalName} onChange={(event) => setDetailsDraft({ ...detailsDraft, legalName: event.target.value })} /></EditField>
+              <EditField label="Contact email"><input className={inputClass} type="email" required value={detailsDraft.email} onChange={(event) => setDetailsDraft({ ...detailsDraft, email: event.target.value })} /></EditField>
+              <EditField label="Phone"><input className={inputClass} required value={detailsDraft.phone} onChange={(event) => setDetailsDraft({ ...detailsDraft, phone: event.target.value })} /></EditField>
+              <EditField label="Website (optional)"><input className={inputClass} type="url" value={detailsDraft.website} onChange={(event) => setDetailsDraft({ ...detailsDraft, website: event.target.value })} /></EditField>
+              <EditField label="Registration number (optional)"><input className={inputClass} value={detailsDraft.registrationNumber} onChange={(event) => setDetailsDraft({ ...detailsDraft, registrationNumber: event.target.value })} /></EditField>
+            </div>
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="font-semibold">Shipping details</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <EditField label="Pickup street"><input className={inputClass} required value={detailsDraft.pickupAddress.street} onChange={(event) => setDetailsDraft({ ...detailsDraft, pickupAddress: { ...detailsDraft.pickupAddress, street: event.target.value } })} /></EditField>
+                <EditField label="Pickup city"><input className={inputClass} required value={detailsDraft.pickupAddress.city} onChange={(event) => setDetailsDraft({ ...detailsDraft, pickupAddress: { ...detailsDraft.pickupAddress, city: event.target.value } })} /></EditField>
+                <EditField label="Pickup region"><input className={inputClass} required value={detailsDraft.pickupAddress.region} onChange={(event) => setDetailsDraft({ ...detailsDraft, pickupAddress: { ...detailsDraft.pickupAddress, region: event.target.value } })} /></EditField>
+                <EditField label="Country code"><input className={inputClass} required minLength={2} maxLength={2} value={detailsDraft.pickupAddress.country} onChange={(event) => setDetailsDraft({ ...detailsDraft, pickupAddress: { ...detailsDraft.pickupAddress, country: event.target.value.toUpperCase() } })} /></EditField>
+                <EditField label="Delivery regions (comma-separated)"><input className={inputClass} required value={detailsDraft.deliveryRegions} onChange={(event) => setDetailsDraft({ ...detailsDraft, deliveryRegions: event.target.value })} /></EditField>
+                <EditField label="Default delivery fee (CFA)"><input className={inputClass} type="number" min="0" required value={detailsDraft.deliveryFee} onChange={(event) => setDetailsDraft({ ...detailsDraft, deliveryFee: event.target.value })} /></EditField>
+                <EditField label="Free delivery above (optional)"><input className={inputClass} type="number" min="0" value={detailsDraft.freeDeliveryThreshold} onChange={(event) => setDetailsDraft({ ...detailsDraft, freeDeliveryThreshold: event.target.value })} /></EditField>
+                <EditField label="Estimated delivery days"><input className={inputClass} type="number" min="1" max="90" required value={detailsDraft.estimatedDeliveryDays} onChange={(event) => setDetailsDraft({ ...detailsDraft, estimatedDeliveryDays: event.target.value })} /></EditField>
+                <div className="sm:col-span-2"><EditField label="Delivery instructions (optional)"><textarea className={inputClass} rows={3} maxLength={1000} value={detailsDraft.deliveryInstructions} onChange={(event) => setDetailsDraft({ ...detailsDraft, deliveryInstructions: event.target.value })} /></EditField></div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              <button type="submit" disabled={detailsSaving} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{detailsSaving ? "Saving…" : "Save store details"}</button>
+              <button type="button" disabled={detailsSaving} onClick={() => setDetailsDraft(null)} className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted">Cancel</button>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <h2 className="text-lg font-semibold">Transfer store ownership</h2>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Assign this store to an existing seller account. Its listings, orders, and payout history stay with the store and become available to that seller.
+          Assign this store to an existing seller or admin account. Its listings, orders, and payout history stay with the store and become available to the new owner.
         </p>
         <form onSubmit={(event) => { event.preventDefault(); setOwnerTransferConfirm(true); }} className="mt-4 flex flex-col gap-3 sm:flex-row">
           <input
@@ -152,8 +238,8 @@ export default function SellerStoreDetailsPage() {
             required
             value={ownerEmail}
             onChange={(event) => setOwnerEmail(event.target.value)}
-            placeholder="Seller account email"
-            aria-label="Seller account email"
+            placeholder="Seller or admin account email"
+            aria-label="Seller or admin account email"
             className={`${inputClass} min-w-0 flex-1`}
           />
           <button
@@ -339,4 +425,8 @@ function StoreOrderCard({ order, onCancel }: {
 
 function Info({ label, value }: { label: string; value: string }) {
   return <div><p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 text-sm font-medium">{value}</p></div>;
+}
+
+function EditField({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="block space-y-1.5"><span className="text-sm font-medium">{label}</span>{children}</label>;
 }

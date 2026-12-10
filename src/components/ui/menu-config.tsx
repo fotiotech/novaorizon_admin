@@ -45,6 +45,7 @@ import {
   AccountBalance,
   Public,
   Description,
+  EditNote,
   Article,
   Image as ImageIcon,
   Help,
@@ -148,10 +149,11 @@ export const categoryLinks: MenuLink[] = [
 export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   {
     title: "Store",
-    roles: ["seller", "customer"],
+    roles: ["admin", "seller", "customer"],
     links: [
-      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["seller"] },
-      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["seller", "customer"] },
+      { name: "Shipping details", href: "/seller/shipping", icon: <LocalShipping />, roles: ["admin", "seller"] },
+      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
+      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
     ],
   },
   // ── 1. Dashboard & Analytics ──────────────────────────────────────
@@ -229,6 +231,7 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
     roles: ["admin", "seller"],
     links: [
       { name: "Products", href: "/catalog/products", icon: <Inventory2 />, roles: ["admin", "seller"] },
+      { name: "Product review", href: "/catalog/products/review", icon: <EditNote />, roles: ["admin"] },
       {
         name: "Categories",
         href: "/catalog/categories",

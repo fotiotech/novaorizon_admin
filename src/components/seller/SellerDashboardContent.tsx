@@ -77,7 +77,7 @@ export default function SellerDashboardContent() {
         storeName: String(store.businessName ?? "Your store"),
         storeStatus,
         activeListings: (Array.isArray(listings) ? listings : []).filter(
-          (listing: any) => listing.isActive === true,
+          (listing: any) => listing.isActive === true && listing.productId?.status === "active",
         ).length,
         orderCount: sellerOrders.length,
         openOrders: sellerOrders.filter((order: any) =>

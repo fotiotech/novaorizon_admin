@@ -9,7 +9,10 @@ import {
   clearSelectedSellerStoreId,
   getMySellerStores,
   getSelectedSellerStoreId,
+  isPlatformStoreContext,
+  PLATFORM_STORE_CONTEXT,
   setSelectedSellerStoreId,
+  setPlatformStoreContext,
 } from "@/lib/api/seller";
 
 type StoreSummary = { _id: string; businessName: string; status: string };
@@ -21,8 +24,8 @@ function usesStoreContext(pathname: string | null, role?: string) {
     "/orders/orders",
   ];
   return Boolean(
-    role === "seller" &&
-      (pathname?.startsWith("/seller") || sharedRoutes.includes(pathname ?? "")),
+    (role === "seller" || role === "admin") &&
+      (pathname?.startsWith("/seller") || sharedRoutes.includes(pathname ?? "") || pathname === "/catalog/products/new" || Boolean(pathname?.startsWith("/catalog/products/edit/") || pathname?.startsWith("/catalog/products/list/"))),
   );
 }
 
@@ -48,12 +51,14 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
       setStores(normalized);
       const requestedId = new URLSearchParams(window.location.search).get("storeId");
       const savedId = getSelectedSellerStoreId();
+      const keepPlatformWorkspace = user?.role === "admin" && isPlatformStoreContext() && !pathname?.startsWith("/seller/");
       const next = normalized.find((store: StoreSummary) => store._id === requestedId)?._id
         ?? normalized.find((store: StoreSummary) => store._id === savedId)?._id
-        ?? normalized[0]?._id
+        ?? (!keepPlatformWorkspace ? normalized[0]?._id : "")
         ?? "";
-      setSelectedId(next);
+      setSelectedId(next || (user?.role === "admin" ? PLATFORM_STORE_CONTEXT : ""));
       if (next) setSelectedSellerStoreId(next);
+      else if (user?.role === "admin") setPlatformStoreContext();
       else clearSelectedSellerStoreId();
       const selectedStore = normalized.find((store: StoreSummary) => store._id === next);
       if (selectedStore && !["approved", "suspended"].includes(selectedStore.status) && pathname !== "/seller/apply") {
@@ -67,8 +72,16 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
         canRenderSellerPage = true;
       }
       if (!selectedStore && normalized.length === 0 && pathname !== "/seller/apply") {
-        router.replace("/seller/apply");
+        if (user?.role === "admin") {
+          setPlatformStoreContext();
+          if (pathname?.startsWith("/seller/")) router.replace("/seller/apply");
+          else canRenderSellerPage = true;
+        } else {
+          router.replace("/seller/apply");
+        }
       } else if (pathname === "/seller/apply") {
+        canRenderSellerPage = true;
+      } else if (!selectedStore && user?.role === "admin") {
         canRenderSellerPage = true;
       }
     } catch {
@@ -81,17 +94,18 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
   };
 
   useEffect(() => {
-    if (!usesStoreContext(pathname, user?.role) || !user || user.role !== "seller") return;
+    if (!usesStoreContext(pathname, user?.role) || !user || !["seller", "admin"].includes(user.role)) return;
     void load();
     // Store list refreshes when the portal route changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, router, user?.id, user?.role, onReady]);
 
-  if (!usesStoreContext(pathname, user?.role) || !user || user.role !== "seller") return null;
+  if (!usesStoreContext(pathname, user?.role) || !user || !["seller", "admin"].includes(user.role)) return null;
 
   const selectStore = (id: string) => {
     setSelectedId(id);
-    if (id) setSelectedSellerStoreId(id);
+    if (id === PLATFORM_STORE_CONTEXT) setPlatformStoreContext();
+    else if (id) setSelectedSellerStoreId(id);
     else clearSelectedSellerStoreId();
     window.location.reload();
   };
@@ -126,13 +140,14 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
             onChange={(event) => selectStore(event.target.value)}
             className="min-w-0 max-w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground sm:min-w-56"
           >
+            {user?.role === "admin" && <option value={PLATFORM_STORE_CONTEXT}>Platform workspace</option>}
             {stores.length === 0 ? <option value="">No stores yet</option> : stores.map((store) => (
               <option value={store._id} key={store._id}>
                 {store.businessName}{store.status === "draft" ? " · Setup incomplete" : store.status === "suspended" ? " · Suspended" : ""}
               </option>
             ))}
           </select>
-          {selectedId && !["approved", "suspended"].includes(stores.find((store) => store._id === selectedId)?.status ?? "") && (
+          {selectedId && selectedId !== PLATFORM_STORE_CONTEXT && !["approved", "suspended"].includes(stores.find((store) => store._id === selectedId)?.status ?? "") && (
             <button type="button" onClick={() => router.push(`/seller/apply?storeId=${encodeURIComponent(selectedId)}`)} className="shrink-0 text-sm font-semibold text-primary hover:underline">Complete setup</button>
           )}
         </label>
