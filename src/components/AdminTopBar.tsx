@@ -1,13 +1,14 @@
 // components/AdminTopBar.tsx
 "use client";
 
-import { Menu, Notifications, ExpandMore } from "@mui/icons-material";
+import { Menu, Notifications, ExpandMore, Logout, PersonOutline } from "@mui/icons-material";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 import Pusher from "pusher-js";
 import api from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "./theme-toggle";
 import { findNavContext } from "@/components/ui/menu-config";
 
@@ -32,7 +33,12 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
 
   const [notifications, setNotifications] = useState<NotificationType[]>([]);
   const [titleOpen, setTitleOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const titleRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const { user } = useAuth();
 
   /* ── Close title dropdown on outside click / Escape ─────────────── */
   useEffect(() => {
@@ -40,9 +46,17 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
       if (titleRef.current && !titleRef.current.contains(e.target as Node)) {
         setTitleOpen(false);
       }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
+        setSignOutError("");
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTitleOpen(false);
+      if (e.key === "Escape") {
+        setTitleOpen(false);
+        setAccountOpen(false);
+        setSignOutError("");
+      }
     };
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -54,7 +68,24 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
 
   useEffect(() => {
     setTitleOpen(false);
+    setAccountOpen(false);
+    setSignOutError("");
   }, [pathname]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await api.post("/auth/logout");
+      window.location.assign("/auth/login");
+    } catch (error: any) {
+      console.error("[AdminTopBar] Sign out failed:", error);
+      setSignOutError(
+        error?.response?.data?.error || "Could not sign out. Check your connection and try again.",
+      );
+      setSigningOut(false);
+    }
+  };
 
   /* ── Notifications ──────────────────────────────────────────────────
    * Previously: axios.get("/api/notify") — a Next.js API route in the
@@ -240,6 +271,59 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
           )}
           <ToastContainer position="top-right" autoClose={3000} />
         </Link>
+
+        {user && (
+          <div className="relative" ref={accountRef}>
+            <button
+              type="button"
+              aria-label="Open account menu"
+              aria-haspopup="menu"
+              aria-expanded={accountOpen}
+              onClick={() => {
+                setSignOutError("");
+                setAccountOpen((open) => !open);
+              }}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary transition hover:bg-primary/15 focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              {(user.name?.trim()[0] || user.email[0] || "A").toUpperCase()}
+            </button>
+            {accountOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-[60] mt-2 w-64 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+              >
+                <div className="border-b border-border/70 px-4 py-3">
+                  <p className="truncate text-sm font-semibold">{user.name || "Account"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                </div>
+                <Link
+                  href="/profile"
+                  role="menuitem"
+                  onClick={() => setAccountOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted"
+                >
+                  <PersonOutline fontSize="small" />
+                  Profile
+                </Link>
+                {signOutError && (
+                  <p role="alert" className="px-4 pb-2 text-xs text-destructive">
+                    {signOutError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  className="flex w-full items-center gap-3 border-t border-border/70 px-4 py-3 text-left text-sm text-destructive transition-colors hover:bg-destructive/5 disabled:cursor-wait disabled:opacity-60"
+                >
+                  <Logout fontSize="small" />
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <style jsx>{`

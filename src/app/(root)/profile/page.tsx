@@ -18,9 +18,11 @@ export default function ProfilePage() {
 
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isSignOutOpen, setIsSignOutOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
+    setSignOutError("");
     try {
       // Clear the backend session cookie, then reload into the login page.
       await api.post("/auth/logout");
@@ -30,7 +32,7 @@ export default function ProfilePage() {
     } catch (err) {
       console.error("Sign out failed:", err);
       setIsSigningOut(false);
-      setIsSignOutOpen(false);
+      setSignOutError("Could not sign out. Check your connection and try again.");
     }
   };
 
@@ -107,7 +109,7 @@ export default function ProfilePage() {
         </div>
         <button
           type="button"
-          onClick={() => setIsSignOutOpen(true)}
+          onClick={() => { setSignOutError(""); setIsSignOutOpen(true); }}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-destructive/40 bg-background px-3.5 py-2 text-sm font-medium text-destructive transition hover:bg-destructive/10"
         >
           <Logout fontSize="small" />
@@ -306,6 +308,12 @@ export default function ProfilePage() {
                 <Close fontSize="small" />
               </button>
             </div>
+
+            {signOutError && (
+              <p role="alert" className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {signOutError}
+              </p>
+            )}
 
             <div className="mt-5 flex justify-end gap-2">
               <button
