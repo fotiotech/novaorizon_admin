@@ -176,6 +176,14 @@ export async function getAdminSellerStore(sellerId: string) {
   return res.data?.data ?? null;
 }
 
+export async function transferAdminSellerStoreOwner(sellerId: string, email: string) {
+  const res = await api.patch(
+    `/sellers/admin/stores/${encodeURIComponent(sellerId)}/owner`,
+    { email: email.trim().toLowerCase() },
+  );
+  return res.data?.data ?? null;
+}
+
 export async function updateAdminSellerStatus(
   sellerId: string,
   status: "approved" | "suspended",

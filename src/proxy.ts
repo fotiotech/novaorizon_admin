@@ -170,6 +170,12 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
   }
 
+  // Platform administrators manage stores from the platform area. Store-owner
+  // routes belong to seller accounts only.
+  if (pathname === "/seller" || pathname.startsWith("/seller/")) {
+    return NextResponse.rewrite(new URL("/auth/unauthorized", nextUrl.origin));
+  }
+
   return NextResponse.next();
 }
 

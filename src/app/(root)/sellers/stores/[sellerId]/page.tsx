@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { cancelAdminSellerFulfillment, getAdminSellerStore, reconcileAdminSellerPayoutBatch, updateAdminSellerStatus } from "@/lib/api/seller";
+import { cancelAdminSellerFulfillment, getAdminSellerStore, reconcileAdminSellerPayoutBatch, transferAdminSellerStoreOwner, updateAdminSellerStatus } from "@/lib/api/seller";
 import StatePill from "@/components/seller/StatePill";
 
 const inputClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
@@ -22,6 +22,9 @@ export default function SellerStoreDetailsPage() {
   const [payoutBusy, setPayoutBusy] = useState<string | null>(null);
   const [payoutTarget, setPayoutTarget] = useState<{ batch: any; status: "paid" | "failed" } | null>(null);
   const [payoutNote, setPayoutNote] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [ownerTransferBusy, setOwnerTransferBusy] = useState(false);
+  const [ownerTransferConfirm, setOwnerTransferConfirm] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -84,6 +87,22 @@ export default function SellerStoreDetailsPage() {
     }
   };
 
+  const transferOwner = async () => {
+    if (!ownerEmail.trim()) return;
+    setOwnerTransferBusy(true);
+    try {
+      await transferAdminSellerStoreOwner(sellerId, ownerEmail);
+      toast.success("Store ownership transferred to the seller account.");
+      setOwnerEmail("");
+      setOwnerTransferConfirm(false);
+      await reload();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.error || "Could not transfer store ownership.");
+    } finally {
+      setOwnerTransferBusy(false);
+    }
+  };
+
   if (loading) return <p className="py-20 text-center text-sm text-muted-foreground">Loading store…</p>;
   if (!data?.seller) return <div className="space-y-4"><Link href="/sellers/stores" className="text-sm text-primary">← Seller stores</Link><p className="py-16 text-center text-sm text-muted-foreground">Store not found.</p></div>;
 
@@ -120,6 +139,48 @@ export default function SellerStoreDetailsPage() {
           <Info label="Pickup address" value={`${seller.pickupAddress?.street || ""}, ${seller.pickupAddress?.city || ""}, ${seller.pickupAddress?.region || ""}, ${seller.pickupAddress?.country || ""}`} />
           <Info label="Delivery regions" value={(seller.deliveryRegions ?? []).join(", ") || "—"} />
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <h2 className="text-lg font-semibold">Transfer store ownership</h2>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+          Assign this store to an existing seller account. Its listings, orders, and payout history stay with the store and become available to that seller.
+        </p>
+        <form onSubmit={(event) => { event.preventDefault(); setOwnerTransferConfirm(true); }} className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <input
+            type="email"
+            required
+            value={ownerEmail}
+            onChange={(event) => setOwnerEmail(event.target.value)}
+            placeholder="Seller account email"
+            aria-label="Seller account email"
+            className={`${inputClass} min-w-0 flex-1`}
+          />
+          <button
+            type="submit"
+            disabled={ownerTransferBusy || !ownerEmail.trim()}
+            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {ownerTransferBusy ? "Transferring…" : "Transfer store"}
+          </button>
+        </form>
+        {(seller.ownerHistory ?? []).length > 0 && (
+          <div className="mt-5 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">Ownership history</h3>
+            <div className="mt-2 space-y-2">
+              {[...seller.ownerHistory].reverse().map((event: any, index: number) => {
+                const from = typeof event.fromUserId === "object" ? event.fromUserId : {};
+                const to = typeof event.toUserId === "object" ? event.toUserId : {};
+                const actor = typeof event.changedBy === "object" ? event.changedBy : {};
+                return (
+                  <p key={`${event.at}-${index}`} className="text-xs text-muted-foreground">
+                    {from.email || "Previous owner"} → {to.email || "New owner"} · {event.at ? new Date(event.at).toLocaleString() : ""} · by {actor.name || actor.email || "admin"}
+                  </p>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="space-y-3">
@@ -211,6 +272,30 @@ export default function SellerStoreDetailsPage() {
               <button type="button" disabled={Boolean(payoutBusy)} onClick={() => setPayoutTarget(null)} className="rounded-lg border border-border px-4 py-2 text-sm transition hover:bg-muted">Cancel</button>
               <button type="button" disabled={Boolean(payoutBusy) || payoutNote.trim().length < 3} onClick={() => void reconcilePayoutBatch()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
                 {payoutBusy ? "Saving…" : `Record ${payoutTarget.status}`}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {ownerTransferConfirm && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !ownerTransferBusy) {
+              setOwnerTransferConfirm(false);
+            }
+          }}
+        >
+          <section role="dialog" aria-modal="true" aria-labelledby="transfer-owner-title" className="w-full max-w-lg rounded-2xl border border-border bg-background p-5 shadow-xl">
+            <h2 id="transfer-owner-title" className="text-lg font-semibold">Transfer this store?</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              The seller account <strong className="font-semibold text-foreground">{ownerEmail}</strong> will own the store and manage its listings, orders, and payout details. The store’s history stays attached.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" disabled={ownerTransferBusy} onClick={() => setOwnerTransferConfirm(false)} className="rounded-lg border border-border px-4 py-2 text-sm transition hover:bg-muted">Keep current owner</button>
+              <button type="button" disabled={ownerTransferBusy} onClick={() => void transferOwner()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                {ownerTransferBusy ? "Transferring…" : "Confirm transfer"}
               </button>
             </div>
           </section>

@@ -28,7 +28,6 @@ import { useUnreadOrderNotifications } from "@/app/(root)/settings/notifications
 import { OrderDetailsContent } from "./_component/OrderDetailsPage";
 import { useAuth } from "@/hooks/useAuth";
 import SellerOrdersContent from "@/components/seller/SellerOrdersContent";
-import { getSelectedSellerStoreId } from "@/lib/api/seller";
 import {
   nextStatuses,
   normalizeOrderStatus,
@@ -964,9 +963,7 @@ const AllOrderPage = () => {
 
 export default function OrdersPage() {
   const { user } = useAuth();
-  const useStoreOrders =
-    user?.role === "seller" ||
-    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  const useStoreOrders = user?.role === "seller";
   return useStoreOrders ? (
     <SellerOrdersContent />
   ) : (

@@ -21,9 +21,8 @@ function usesStoreContext(pathname: string | null, role?: string) {
     "/orders/orders",
   ];
   return Boolean(
-    pathname?.startsWith("/seller") ||
-      (["seller", "admin"].includes(role ?? "") &&
-        sharedRoutes.includes(pathname ?? "")),
+    role === "seller" &&
+      (pathname?.startsWith("/seller") || sharedRoutes.includes(pathname ?? "")),
   );
 }
 
@@ -36,12 +35,6 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [storeName, setStoreName] = useState("");
-  const isAdminPlatformRoute =
-    user?.role === "admin" &&
-    ["/dashboard/overview", "/catalog/products", "/orders/orders"].includes(
-      pathname ?? "",
-    );
-
   const load = async () => {
     let canRenderSellerPage = false;
     setLoading(true);
@@ -57,15 +50,13 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
       const savedId = getSelectedSellerStoreId();
       const next = normalized.find((store: StoreSummary) => store._id === requestedId)?._id
         ?? normalized.find((store: StoreSummary) => store._id === savedId)?._id
-        ?? (isAdminPlatformRoute ? "" : normalized[0]?._id)
+        ?? normalized[0]?._id
         ?? "";
       setSelectedId(next);
       if (next) setSelectedSellerStoreId(next);
-      else if (isAdminPlatformRoute) clearSelectedSellerStoreId();
+      else clearSelectedSellerStoreId();
       const selectedStore = normalized.find((store: StoreSummary) => store._id === next);
-      if (!selectedStore && isAdminPlatformRoute) {
-        canRenderSellerPage = true;
-      } else if (selectedStore && !["approved", "suspended"].includes(selectedStore.status) && pathname !== "/seller/apply") {
+      if (selectedStore && !["approved", "suspended"].includes(selectedStore.status) && pathname !== "/seller/apply") {
         router.replace(`/seller/apply?storeId=${encodeURIComponent(selectedStore._id)}`);
       } else if (
         selectedStore?.status === "suspended" &&
@@ -75,7 +66,7 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
       } else if (selectedStore) {
         canRenderSellerPage = true;
       }
-      if (!selectedStore && normalized.length === 0 && !isAdminPlatformRoute && pathname !== "/seller/apply") {
+      if (!selectedStore && normalized.length === 0 && pathname !== "/seller/apply") {
         router.replace("/seller/apply");
       } else if (pathname === "/seller/apply") {
         canRenderSellerPage = true;
@@ -90,13 +81,13 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
   };
 
   useEffect(() => {
-    if (!usesStoreContext(pathname, user?.role) || !user || !["seller", "admin"].includes(user.role)) return;
+    if (!usesStoreContext(pathname, user?.role) || !user || user.role !== "seller") return;
     void load();
     // Store list refreshes when the portal route changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, router, user?.id, user?.role, onReady, isAdminPlatformRoute]);
+  }, [pathname, router, user?.id, user?.role, onReady]);
 
-  if (!usesStoreContext(pathname, user?.role) || !user || !["seller", "admin"].includes(user.role)) return null;
+  if (!usesStoreContext(pathname, user?.role) || !user || user.role !== "seller") return null;
 
   const selectStore = (id: string) => {
     setSelectedId(id);
@@ -135,8 +126,7 @@ export default function SellerStoreSwitcher({ onReady }: { onReady?: () => void 
             onChange={(event) => selectStore(event.target.value)}
             className="min-w-0 max-w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground sm:min-w-56"
           >
-            {isAdminPlatformRoute && <option value="">Platform-wide</option>}
-            {stores.length === 0 && !isAdminPlatformRoute ? <option value="">No stores yet</option> : stores.map((store) => (
+            {stores.length === 0 ? <option value="">No stores yet</option> : stores.map((store) => (
               <option value={store._id} key={store._id}>
                 {store.businessName}{store.status === "draft" ? " · Setup incomplete" : store.status === "suspended" ? " · Suspended" : ""}
               </option>

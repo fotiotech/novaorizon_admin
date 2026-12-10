@@ -27,10 +27,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   ].includes(pathname ?? "");
   const hasStoreContext = Boolean(
     pathname?.startsWith("/seller") ||
-      (user && ["seller", "admin"].includes(user.role) && isSharedStoreRoute),
+      (user?.role === "seller" && isSharedStoreRoute),
   );
   const needsStoreContext = Boolean(
-    hasStoreContext && user && ["seller", "admin"].includes(user.role),
+    hasStoreContext && user?.role === "seller",
   );
   const markSellerPortalReady = useCallback(() => setSellerPortalReady(true), []);
 

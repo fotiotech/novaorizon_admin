@@ -90,6 +90,26 @@ export default function SignupPage() {
     );
   }
 
+  if (user?.role === "admin") {
+    return (
+      <main className="mx-auto max-w-lg px-5 py-16">
+        <section className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Platform account</p>
+          <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">Use a seller account for your store</h1>
+          <p className="mt-3 text-sm leading-6 text-gray-600 dark:text-gray-300">
+            This account is reserved for platform management. Sign out and create or sign in to a seller account to manage a store. An administrator can transfer an existing store to that seller account.
+          </p>
+          <Link
+            className="mt-6 inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
+            href="/sellers/stores"
+          >
+            Manage seller stores
+          </Link>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto max-w-lg px-5 py-12 sm:py-16">
       <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">

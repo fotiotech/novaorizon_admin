@@ -16,7 +16,6 @@ import {
 import { Doughnut } from "react-chartjs-2";
 import { useAuth } from "@/hooks/useAuth";
 import SellerDashboardContent from "@/components/seller/SellerDashboardContent";
-import { getSelectedSellerStoreId } from "@/lib/api/seller";
 import {
   Person2,
   Inventory2,
@@ -674,9 +673,7 @@ function AdminDashboardContent() {
 
 export default function DashboardOverview() {
   const { user } = useAuth();
-  const useStoreDashboard =
-    user?.role === "seller" ||
-    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  const useStoreDashboard = user?.role === "seller";
   return useStoreDashboard ? (
     <SellerDashboardContent />
   ) : (

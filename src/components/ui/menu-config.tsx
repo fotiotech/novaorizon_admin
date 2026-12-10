@@ -148,10 +148,10 @@ export const categoryLinks: MenuLink[] = [
 export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   {
     title: "Store",
-    roles: ["admin", "seller", "customer"],
+    roles: ["seller", "customer"],
     links: [
-      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
-      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
+      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["seller"] },
+      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["seller", "customer"] },
     ],
   },
   // ── 1. Dashboard & Analytics ──────────────────────────────────────

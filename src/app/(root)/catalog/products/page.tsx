@@ -42,7 +42,6 @@ import { PopoverMenu } from "@/components/ux/PopoverMenu";
 import { toast } from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import SellerCatalogContent from "@/components/seller/SellerCatalogContent";
-import { getSelectedSellerStoreId } from "@/lib/api/seller";
 
 interface Product {
   _id: string;
@@ -1578,9 +1577,7 @@ function AdminProductsPage() {
 
 export default function ProductsPage() {
   const { user } = useAuth();
-  const useStoreCatalog =
-    user?.role === "seller" ||
-    (user?.role === "admin" && Boolean(getSelectedSellerStoreId()));
+  const useStoreCatalog = user?.role === "seller";
   return useStoreCatalog ? (
     <SellerCatalogContent />
   ) : (
