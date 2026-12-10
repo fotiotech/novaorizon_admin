@@ -68,6 +68,7 @@ import {
   Api,
   FactCheck,
   PointOfSale,
+  Storefront,
 } from "@mui/icons-material";
 
 export interface MenuLink {
@@ -152,6 +153,7 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
     roles: ["admin", "seller", "customer"],
     links: [
       { name: "Shipping details", href: "/seller/shipping", icon: <LocalShipping />, roles: ["admin", "seller"] },
+      { name: "Storefront", href: "/seller/storefront", icon: <Storefront />, roles: ["admin", "seller"] },
       { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
       { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
     ],

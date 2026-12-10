@@ -72,6 +72,29 @@ export async function getSellerListings() {
   return res.data?.data ?? [];
 }
 
+export async function getSellerStorefront() {
+  const res = await api.get("/sellers/me/storefront");
+  return res.data?.data ?? { products: [], collections: [], promotions: [] };
+}
+
+export async function createSellerCollection(input: Record<string, unknown>) {
+  const res = await api.post("/sellers/me/storefront/collections", input);
+  return res.data?.data;
+}
+
+export async function deleteSellerCollection(id: string) {
+  return api.delete(`/sellers/me/storefront/collections/${encodeURIComponent(id)}`);
+}
+
+export async function createSellerPromotion(input: Record<string, unknown>) {
+  const res = await api.post("/sellers/me/storefront/promotions", input);
+  return res.data?.data;
+}
+
+export async function deactivateSellerPromotion(id: string) {
+  return api.delete(`/sellers/me/storefront/promotions/${encodeURIComponent(id)}`);
+}
+
 export async function getSellerCarriers() {
   const res = await api.get("/sellers/me/carriers");
   return Array.isArray(res.data?.data) ? res.data.data : [];
