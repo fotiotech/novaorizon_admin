@@ -38,7 +38,7 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
   const [signOutError, setSignOutError] = useState("");
   const titleRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   /* ── Close title dropdown on outside click / Escape ─────────────── */
   useEffect(() => {
@@ -76,12 +76,13 @@ const AdminTopBar = ({ sideBarToggle, setSideBarToggle }: AdminTopBarProps) => {
     setSigningOut(true);
     setSignOutError("");
     try {
-      await api.post("/auth/logout");
-      window.location.assign("/auth/login");
+      await logout();
+      window.location.replace("/auth/login");
     } catch (error: any) {
       console.error("[AdminTopBar] Sign out failed:", error);
       setSignOutError(
-        error?.response?.data?.error || "Could not sign out. Check your connection and try again.",
+        error?.response?.data?.error ||
+          "Could not sign out. Check your connection and try again.",
       );
       setSigningOut(false);
     }

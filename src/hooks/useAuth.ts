@@ -66,11 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      /* ignore */
-    }
+    // Include the audience in the body as well as the shared API header so
+    // logout still targets the admin cookie if a proxy drops custom headers.
+    await api.post("/auth/logout", { audience: "admin" });
     setUser(null);
   }, []);
 

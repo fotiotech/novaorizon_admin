@@ -1,7 +1,7 @@
 "use client";
 
 import { useUserData } from "@/app/context/UserDataContext";
-import api from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
 import {
   Logout,
@@ -13,6 +13,7 @@ import {
 } from "@mui/icons-material";
 
 export default function ProfilePage() {
+  const { logout } = useAuth();
   const { user, addresses, paymentMethods, loading, error, refetch } =
     useUserData();
 
@@ -24,11 +25,8 @@ export default function ProfilePage() {
     setIsSigningOut(true);
     setSignOutError("");
     try {
-      // Clear the backend session cookie, then reload into the login page.
-      await api.post("/auth/logout");
-      // Full reload wipes any in-memory session state, then lands on
-      // the login page with a clean callbackUrl of "/".
-      window.location.href = "/auth/login?callbackUrl=%2F";
+      await logout();
+      window.location.replace("/auth/login?callbackUrl=%2F");
     } catch (err) {
       console.error("Sign out failed:", err);
       setIsSigningOut(false);
