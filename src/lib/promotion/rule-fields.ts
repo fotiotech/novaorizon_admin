@@ -2,7 +2,7 @@
 
 export type RuleFieldType = "number" | "string" | "boolean" | "array";
 
-/** Fields available to promotion/offer eligibility rules. */
+/** Fields available to promotion eligibility rules. */
 export const PROMOTION_RULE_FIELDS = [
   { value: "price", label: "Price", type: "number" },
   { value: "listPrice", label: "List price", type: "number" },
@@ -20,12 +20,14 @@ export const PROMOTION_RULE_FIELDS = [
   { value: "newArrival", label: "New arrival", type: "boolean" },
   { value: "status", label: "Status", type: "string" },
   { value: "name", label: "Name", type: "string" },
-  { value: "offer.type", label: "Offer type", type: "string" },
-  { value: "offer.name", label: "Offer name", type: "string" },
-  { value: "offer.discountValue", label: "Offer discount value", type: "number" },
-  { value: "offer.buyQuantity", label: "Offer buy quantity", type: "number" },
-  { value: "offer.getQuantity", label: "Offer get quantity", type: "number" },
-  { value: "offer.bundleQuantity", label: "Offer bundle quantity", type: "number" },
+  { value: "promotion.calculationType", label: "Promotion type", type: "string" },
+  { value: "promotion.name", label: "Promotion name", type: "string" },
+  { value: "promotion.propertyValues.percentage", label: "Discount percentage", type: "number" },
+  { value: "promotion.propertyValues.amount", label: "Discount amount", type: "number" },
+  { value: "promotion.propertyValues.buyQuantity", label: "Buy quantity", type: "number" },
+  { value: "promotion.propertyValues.getQuantity", label: "Get quantity", type: "number" },
+  { value: "promotion.propertyValues.bundleQuantity", label: "Bundle quantity", type: "number" },
+  { value: "promotion.propertyValues.discountAmount", label: "Bundle discount amount", type: "number" },
 ] as const;
 
 const OPERATORS_BY_TYPE: Record<RuleFieldType, string[]> = {

@@ -357,12 +357,6 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
         icon: <Discount />,
       },
       {
-        name: "Offers",
-        href: "/marketing/offers",
-        icon: <Discount />,
-      },
-      { name: "Coupons", href: "/marketing/coupons", icon: <Discount /> },
-      {
         name: "Email/SMS/Push",
         href: "/marketing/email_sms",
         icon: <Email />,

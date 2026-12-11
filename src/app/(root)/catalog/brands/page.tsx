@@ -3,17 +3,11 @@
 import { useState, useEffect, FormEvent, ChangeEvent } from "react";
 import { getBrands, createBrand, updateBrand, deleteBrand } from "@/lib/api/brand";
 import { Brand } from "@/constant/types";
-import {
-  OfferEligibilityPicker,
-  PendingOfferPicker,
-} from "@/components/OfferEligibilityPicker";
-import { syncEntityOffers } from "@/lib/api/offer";
 
 const Brands = () => {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [formData, setFormData] = useState<Brand>({ _id: "", name: "", logoUrl: "", status: "active" });
   const [isEditing, setIsEditing] = useState(false);
-  const [pendingOfferIds, setPendingOfferIds] = useState<string[]>([]);
 
   useEffect(() => {
     async function fetchBrands() {
@@ -39,16 +33,12 @@ const Brands = () => {
       if (isEditing) {
         await updateBrand(formData._id as string, formData);
       } else {
-        const created = await createBrand(formData);
-        if (created?._id && pendingOfferIds.length > 0) {
-          await syncEntityOffers("brand", String(created._id), pendingOfferIds);
-        }
+        await createBrand(formData);
       }
       const updatedBrands = await getBrands();
       setBrands(updatedBrands);
       setFormData({ _id: "", name: "", logoUrl: "", status: "active" });
       setIsEditing(false);
-      setPendingOfferIds([]);
     } catch (error) {
       console.error("Error saving brand:", error);
     }
@@ -75,19 +65,6 @@ const Brands = () => {
         <input type="url" name="logoUrl" value={formData.logoUrl || ""} onChange={handleInputChange} placeholder="Logo URL" className="p-2 mb-2 rounded-lg w-full bg-transparent" required />
         <button type="submit" className="btn text-sm">{isEditing ? "Update Brand" : "Create Brand"}</button>
       </form>
-
-      {isEditing && formData._id ? (
-        <div className="mb-4">
-          <OfferEligibilityPicker kind="brand" entityId={String(formData._id)} />
-        </div>
-      ) : (
-        <div className="mb-4">
-          <PendingOfferPicker
-            value={pendingOfferIds}
-            onChange={setPendingOfferIds}
-          />
-        </div>
-      )}
 
       <ul>
         {brands.map((brand) => (

@@ -17,7 +17,7 @@ const excludedKeys = new Set([
   "createdBySellerId", "createdAt", "updatedAt", "status", "reviewStatus", "reviewNote",
   "reviewedBy", "reviewedAt", "images", "variants", "variantThemes", "variantValues",
   "productCode", "normalizedBarcode", "hasVariants", "price", "listPrice", "quantity",
-  "lowStockThreshold", "relatedProducts", "offerIds", "reviewsRatings", "stats", "embedding",
+  "lowStockThreshold", "relatedProducts", "offerIds", "promotionIds", "reviewsRatings", "stats", "embedding",
   "embeddingText", "embeddingModel", "embeddedAt",
 ]);
 

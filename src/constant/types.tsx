@@ -80,7 +80,6 @@ export type Product = {
   }[];
   variants: any[];
   variantAttributes: VariantAttribute[];
-  offerId?: string; // Optional ID of an associated offer
   status?: "active" | "inactive"; // Status of the product
   created_at?: string; // Timestamp when the product was created
   updated_at?: string; // Timestamp when the product was last updated
@@ -278,18 +277,3 @@ export interface Tag {
   description: string;
   status: "active" | "inactive";
 }
-
-export type Offer = {
-  _id?: string;
-  name: string;
-  description?: string;
-  type: "percentage" | "fixed" | "bogo" | "free_shipping" | "bundle";
-  discountValue?: number;
-  conditions?: {
-    minPurchaseAmount?: number;
-    eligibleProducts?: string[];
-    startDate: string;
-    endDate: string;
-  };
-  isActive: boolean;
-};

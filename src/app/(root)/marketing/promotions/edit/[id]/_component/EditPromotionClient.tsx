@@ -68,12 +68,11 @@ export default function EditPromotionClient({
     endDate: p.endDate ? new Date(p.endDate).toISOString().slice(0, 16) : "",
     isActive: p.isActive ?? true,
     priority: p.priority ?? 0,
-    offerId: p.offerId ? String(p.offerId) : "",
     calculationType:
       p.promotionType?.calculationType ?? ("percentage" as const),
     propertyValues,
     scope: {
-      appliesTo: p.scope?.appliesTo ?? "all",
+      appliesTo: p.scope?.appliesTo === "all" ? "all" : "selected",
       match: (p.scope?.match === "any" ? "any" : "all") as
         | "all"
         | "any",
@@ -81,6 +80,7 @@ export default function EditPromotionClient({
       productIds: toIdList(p.scope?.productIds),
       categoryIds: toIdList(p.scope?.categoryIds),
       brandIds: toIdList(p.scope?.brandIds),
+      collectionIds: toIdList(p.scope?.collectionIds),
       excludeProductIds: toIdList(p.scope?.excludeProductIds),
     },
     customerEligibility: {
@@ -110,7 +110,7 @@ export default function EditPromotionClient({
         products={options.products}
         categories={options.categories}
         brands={options.brands}
-        offers={options.offers}
+        collections={options.collections}
         onSubmit={(data: any) => updatePromotion(promotionId, data)}
       />
     </div>

@@ -72,8 +72,8 @@ export function ProductMerchandisingPanel({
           value={Number(stats.revenue ?? 0).toLocaleString("en-US")}
         />
         <Stat
-          label="Offers"
-          value={Array.isArray(productData.offerIds) ? productData.offerIds.length : 0}
+          label="Promotions"
+          value={Array.isArray(productData.promotionIds) ? productData.promotionIds.length : 0}
         />
         <Stat label="Tags" value={Array.isArray(productData.tags) ? productData.tags.length : 0} />
       </div>

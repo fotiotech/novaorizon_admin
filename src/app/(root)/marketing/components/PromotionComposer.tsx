@@ -18,7 +18,7 @@ import {
 } from "@/app/lib/validation/calc-fields";
 import { ProductPicker, type ProductOption } from "./ProductPicker";
 import { previewPromotionRules } from "@/lib/api/promotion";
-import { PROMOTION_RULE_FIELDS } from "@/lib/promotion/rule-fields";
+import { PROMOTION_RULE_FIELDS, operatorsForField } from "@/lib/promotion/rule-fields";
 import { EntityPicker, type EntityOption } from "./EntityPicker";
 import FilesUploader from "@/components/FilesUploader";
 import { useFileUploader } from "@/hooks/useFileUploader";
@@ -33,25 +33,19 @@ const schema = z.object({
   endDate: z.string().min(1, "End date is required"),
   isActive: z.boolean().default(true),
   priority: z.number().default(0),
-  offerId: z.string().optional(),
-  calculationType: z
-    .enum([
+  calculationType: z.enum([
       "percentage",
       "fixed_amount",
       "buy_x_get_y",
       "free_shipping",
       "bundle_discount",
-    ])
-    .optional(),
+    ]),
   propertyValues: z.record(z.string(), z.any()).default({}),
   scope: z
     .object({
       appliesTo: z.enum([
         "all",
-        "products",
-        "categories",
-        "brands",
-        "rules",
+        "selected",
       ]),
       match: z.enum(["all", "any"]).default("all"),
       rules: z
@@ -66,6 +60,7 @@ const schema = z.object({
       productIds: z.array(z.string()),
       categoryIds: z.array(z.string()),
       brandIds: z.array(z.string()),
+      collectionIds: z.array(z.string()),
       excludeProductIds: z.array(z.string()),
     })
     .default({
@@ -75,6 +70,7 @@ const schema = z.object({
       productIds: [],
       categoryIds: [],
       brandIds: [],
+      collectionIds: [],
       excludeProductIds: [],
     }),
   customerEligibility: z.object({
@@ -101,7 +97,7 @@ interface Props {
   products?: ProductOption[];
   categories?: EntityOption[];
   brands?: EntityOption[];
-  offers?: { value: string; label: string; sublabel?: string }[];
+  collections?: EntityOption[];
   onSubmit: (data: FormValues) => Promise<any>;
 }
 
@@ -115,7 +111,7 @@ const legendCls = "px-1.5 text-[13px] font-semibold text-foreground";
 const helperCls = "mt-1.5 text-[12px] text-muted-foreground";
 
 const SCOPE_OPTIONS: {
-  value: "all" | "products" | "categories" | "brands" | "rules";
+  value: "all" | "selected";
   label: string;
   hint: string;
 }[] = [
@@ -125,24 +121,9 @@ const SCOPE_OPTIONS: {
     hint: "Applies to every product in the catalog.",
   },
   {
-    value: "products",
-    label: "Specific products",
-    hint: "Pick individual products.",
-  },
-  {
-    value: "categories",
-    label: "Specific categories",
-    hint: "All products within the selected categories.",
-  },
-  {
-    value: "brands",
-    label: "Specific brands",
-    hint: "All products from the selected brands.",
-  },
-  {
-    value: "rules",
-    label: "Rule-based",
-    hint: "Match products dynamically from product / offer fields.",
+    value: "selected",
+    label: "Selected products and rules",
+    hint: "Choose products, categories, brands, collections, product rules, or combine them.",
   },
 ];
 
@@ -217,7 +198,7 @@ export function PromotionComposer({
   products = [],
   categories = [],
   brands = [],
-  offers = [],
+  collections = [],
   onSubmit,
 }: Props) {
   const router = useRouter();
@@ -243,7 +224,6 @@ export function PromotionComposer({
       endDate: "",
       isActive: true,
       priority: 0,
-      offerId: "",
       calculationType: "percentage",
       propertyValues: {},
       scope: {
@@ -253,6 +233,7 @@ export function PromotionComposer({
         productIds: [],
         categoryIds: [],
         brandIds: [],
+        collectionIds: [],
         excludeProductIds: [],
       },
       customerEligibility: {
@@ -307,18 +288,8 @@ export function PromotionComposer({
   /* ------------------------------------------------------------------ */
 
   const calcType = watch("calculationType") ?? "percentage";
-  const selectedOfferId = watch("offerId");
-  const hasOffer = !!selectedOfferId;
-
-  useEffect(() => {
-    if (selectedOfferId) return;
-    const first = offers[0];
-    if (first) setValue("offerId", first.value, { shouldDirty: false });
-  }, [offers, selectedOfferId, setValue]);
   const allCustomers = watch("customerEligibility.allCustomers");
   const scopeAppliesTo = watch("scope.appliesTo");
-
-  const showScope = calcType !== "bundle_discount";
 
   const activeFields: CalcFieldDef[] = useMemo(() => {
     const defs = CALC_FIELDS[calcType] ?? [];
@@ -338,22 +309,10 @@ export function PromotionComposer({
   };
 
   const handleScopeChange = (
-    next: "all" | "products" | "categories" | "brands" | "rules",
+    next: "all" | "selected",
   ) => {
     if (next === scopeAppliesTo) return;
     setValue("scope.appliesTo", next, { shouldDirty: true });
-    if (next !== "products") {
-      setValue("scope.productIds", [], { shouldDirty: true });
-    }
-    if (next !== "categories") {
-      setValue("scope.categoryIds", [], { shouldDirty: true });
-    }
-    if (next !== "brands") {
-      setValue("scope.brandIds", [], { shouldDirty: true });
-    }
-    if (next !== "rules") {
-      setValue("scope.rules", [], { shouldDirty: true });
-    }
   };
 
   const { fields: ruleFields, append: appendRule, remove: removeRule } =
@@ -374,7 +333,11 @@ export function PromotionComposer({
       const data = await previewPromotionRules({
         rules: getValues("scope.rules") ?? [],
         match: getValues("scope.match") ?? "all",
-        offerId: selectedOfferId || undefined,
+        promotion: {
+          name: getValues("name"),
+          promotionType: { calculationType: getValues("calculationType") },
+          propertyValues: getValues("propertyValues"),
+        },
       });
       setRulePreview({ count: data.count, sample: data.sample });
     } catch {
@@ -400,31 +363,14 @@ export function PromotionComposer({
       return;
     }
 
-    if (!data.offerId) {
-      setSubmitError("Select an offer for this promotion.");
-      return;
-    }
-
-    if (false && showScope) {
-      const s = data.scope;
-      if (s?.appliesTo === "products" && s.productIds.length === 0) {
-        setSubmitError("Select at least one product for this promotion.");
+    const s = data.scope;
+    if (s?.appliesTo === "selected") {
+      const hasManualTargets = [s.productIds, s.categoryIds, s.brandIds, s.collectionIds]
+        .some((values) => (values?.length ?? 0) > 0);
+      const hasRules = (s.rules ?? []).some((rule) => !!rule.field);
+      if (!hasManualTargets && !hasRules) {
+        setSubmitError("Select products or add at least one product rule.");
         return;
-      }
-      if (s?.appliesTo === "categories" && s.categoryIds.length === 0) {
-        setSubmitError("Select at least one category for this promotion.");
-        return;
-      }
-      if (s?.appliesTo === "brands" && s.brandIds.length === 0) {
-        setSubmitError("Select at least one brand for this promotion.");
-        return;
-      }
-      if (s?.appliesTo === "rules") {
-        const rules = (s.rules ?? []).filter((r: any) => r?.field);
-        if (rules.length === 0) {
-          setSubmitError("Add at least one rule.");
-          return;
-        }
       }
     }
 
@@ -681,29 +627,208 @@ export function PromotionComposer({
         </label>
       </fieldset>
 
-      {/* Offer */}
+      {/* Promotion mechanics */}
       <fieldset className={fieldsetCls}>
-        <legend className={legendCls}>Offer</legend>
-        <label className={labelCls}>
-          Reusable offer <span className="text-destructive">*</span>
-        </label>
-        <select className={inputCls} {...register("offerId")}>
-          <option value="">Custom discount (legacy)</option>
-          {offers.map((offer) => (
-            <option key={offer.value} value={offer.value}>
-              {offer.label}
-              {offer.sublabel ? ` — ${offer.sublabel}` : ""}
-            </option>
-          ))}
-        </select>
-        <p className={helperCls}>
-          Offers are created from Marketing → Offers (percentage, fixed price,
-          BXGY, bundle, free shipping). Only active offers are listed.
-        </p>
-        {offers.length === 0 && (
-          <p className="text-[12px] text-destructive">
-            No active offers found. Create one in Marketing → Offers first.
+        <legend className={legendCls}>Discount</legend>
+        <div>
+          <label className={labelCls}>Promotion type</label>
+          <select
+            value={calcType}
+            onChange={(event) => handleCalcTypeChange(event.target.value)}
+            className={inputCls}
+          >
+            {Object.entries(CALC_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        <div className="grid gap-3 sm:grid-cols-2">{activeFields.map(renderCalcField)}</div>
+      </fieldset>
+
+      {/* Eligible products */}
+      <fieldset className={fieldsetCls}>
+        <legend className={legendCls}>Eligible products</legend>
+        <div>
+          <label className={labelCls}>Apply to</label>
+          <select
+            value={scopeAppliesTo}
+            onChange={(event) => handleScopeChange(event.target.value as "all" | "selected")}
+            className={inputCls}
+          >
+            {SCOPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+          <p className={helperCls}>
+            {SCOPE_OPTIONS.find((option) => option.value === scopeAppliesTo)?.hint}
           </p>
+        </div>
+
+        {scopeAppliesTo === "selected" && (
+          <div className="space-y-5 rounded-lg bg-muted/30 p-3 sm:p-4">
+            <p className="text-xs text-muted-foreground">
+              A product qualifies when it matches any selected product, category, brand, collection, or the rule group. Excluded products are always skipped.
+            </p>
+
+            <div>
+              <label className={labelCls}>Products</label>
+              <Controller
+                name="scope.productIds"
+                control={control}
+                render={({ field }) => (
+                  <ProductPicker
+                    value={field.value ?? []}
+                    onChange={field.onChange}
+                    options={products}
+                    placeholder="Search products…"
+                    emptyMessage="No products match your search."
+                  />
+                )}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className={labelCls}>Categories</label>
+                <Controller
+                  name="scope.categoryIds"
+                  control={control}
+                  render={({ field }) => (
+                    <EntityPicker
+                      value={field.value ?? []}
+                      onChange={field.onChange}
+                      options={categories}
+                      placeholder="Find categories…"
+                    />
+                  )}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Brands</label>
+                <Controller
+                  name="scope.brandIds"
+                  control={control}
+                  render={({ field }) => (
+                    <EntityPicker
+                      value={field.value ?? []}
+                      onChange={field.onChange}
+                      options={brands}
+                      placeholder="Find brands…"
+                    />
+                  )}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Collections</label>
+                <Controller
+                  name="scope.collectionIds"
+                  control={control}
+                  render={({ field }) => (
+                    <EntityPicker
+                      value={field.value ?? []}
+                      onChange={field.onChange}
+                      options={collections}
+                      placeholder="Find collections…"
+                    />
+                  )}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border bg-background p-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <label className={labelCls}>Product rules</label>
+                  <p className={helperCls}>Use category driven product fields and product performance values.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select {...register("scope.match")} className={`${inputCls} w-auto py-2`}>
+                    <option value="all">Match all rules</option>
+                    <option value="any">Match any rule</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => appendRule({ field: "", operator: "$eq", value: "" })}
+                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+                  >
+                    Add rule
+                  </button>
+                </div>
+              </div>
+
+              {ruleFields.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No rules added.</p>
+              ) : (
+                <div className="space-y-2">
+                  {ruleFields.map((rule, index) => {
+                    const fieldPath = `scope.rules.${index}.field` as const;
+                    const selectedField = watch(fieldPath);
+                    return (
+                      <div key={rule.id} className="grid gap-2 sm:grid-cols-[1fr_0.8fr_1fr_auto]">
+                        <select
+                          {...register(fieldPath)}
+                          className={inputCls}
+                          onChange={(event) => {
+                            setValue(fieldPath, event.target.value, { shouldDirty: true });
+                            const nextOperator = operatorsForField(event.target.value)[0] ?? "$eq";
+                            setValue(`scope.rules.${index}.operator`, nextOperator, { shouldDirty: true });
+                          }}
+                        >
+                          <option value="">Choose a field…</option>
+                          {PROMOTION_RULE_FIELDS.map((field) => (
+                            <option key={field.value} value={field.value}>{field.label}</option>
+                          ))}
+                        </select>
+                        <select {...register(`scope.rules.${index}.operator`)} className={inputCls}>
+                          {operatorsForField(selectedField ?? "").map((operator) => (
+                            <option key={operator} value={operator}>{operator}</option>
+                          ))}
+                        </select>
+                        <RuleValueInput control={control} index={index} />
+                        <button
+                          type="button"
+                          onClick={() => removeRule(index)}
+                          aria-label="Remove rule"
+                          className="rounded-lg border border-border px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={previewing || ruleFields.length === 0}
+                onClick={() => void previewRules()}
+                className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                {previewing ? "Checking…" : "Preview rule matches"}
+              </button>
+              {rulePreview && (
+                <p className="text-xs text-muted-foreground">
+                  {rulePreview.count} matching products{rulePreview.sample.length ? ` · ${rulePreview.sample.map((item) => item.name).join(", ")}` : ""}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className={labelCls}>Excluded products</label>
+              <Controller
+                name="scope.excludeProductIds"
+                control={control}
+                render={({ field }) => (
+                  <ProductPicker
+                    value={field.value ?? []}
+                    onChange={field.onChange}
+                    options={products}
+                    placeholder="Search products to exclude…"
+                    emptyMessage="No products match your search."
+                  />
+                )}
+              />
+            </div>
+          </div>
         )}
       </fieldset>
 

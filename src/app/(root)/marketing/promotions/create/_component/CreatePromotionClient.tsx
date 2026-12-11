@@ -36,7 +36,7 @@ export default function CreatePromotionClient({
         products={initialOptions.products}
         categories={initialOptions.categories}
         brands={initialOptions.brands}
-        offers={initialOptions.offers}
+        collections={initialOptions.collections}
         onSubmit={createPromotion}
       />
     </div>

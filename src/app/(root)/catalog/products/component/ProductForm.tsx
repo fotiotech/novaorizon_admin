@@ -37,7 +37,6 @@ import {
 
 import { AttributeField } from "@/app/(root)/catalog/products/component/AttributeFields";
 import ManageRelatedProduct from "./ManageRelatedProduct";
-import { ProductOffersSection } from "./ProductOffersSection";
 import VariantsManager from "@/app/(root)/catalog/products/component/variants/VariantOption";
 import { isValidBarcode } from "@/app/lib/products/barcode";
 import { ConfirmDialog } from "@/components/ux/ConfirmDialog";
@@ -45,10 +44,6 @@ import {
   getOrCreateNewProductDraftKey,
   clearNewProductDraftKey,
 } from "@/app/lib/products/draftKeys";
-import {
-  EntityOption,
-  EntityPicker,
-} from "@/app/(root)/marketing/components/EntityPicker";
 import {
   createSellerCatalogProduct,
   createSellerListing,
@@ -121,9 +116,9 @@ type RenderStep = AttributeStep | VariantsStep | SellerOfferStep;
 function removeSellerOfferFields(groups: GroupNode[]): GroupNode[] {
   return (groups ?? []).flatMap((group) => {
     const code = normalizeCode(group.code).toLowerCase();
-    if (["offers", "offerids", "promotions"].includes(code)) return [];
+    if (["offers", "offerids", "promotions", "promotionids"].includes(code)) return [];
     const attributes = (group.attributes ?? []).filter((attribute) =>
-      attribute.isOffer !== true && !["promotions", "offerids"].includes(normalizeCode(attribute.code).toLowerCase()),
+      attribute.isOffer !== true && !["promotions", "offerids", "promotionids"].includes(normalizeCode(attribute.code).toLowerCase()),
     );
     const children = removeSellerOfferFields(group.children ?? []);
     return attributes.length || children.length
@@ -260,6 +255,7 @@ function stripVariantGroups(
     .filter((g) => {
       const code = normalizeCode(g.code);
       if (VARIANT_GROUP_CODES.has(code)) return false;
+      if (["offers", "offerids", "promotions", "promotionids"].includes(code.toLowerCase())) return false;
       // Inventory is per-variant when variants exist; otherwise it is the
       // product's own stock section (per-category).
       if (hasVariants && code === "inventory") return false;
@@ -271,6 +267,7 @@ function stripVariantGroups(
       // step. Without variants they are ordinary product fields.
       attributes: g.attributes.filter((a) => {
         if (a.isOffer === true) return false;
+        if (["offers", "offerids", "promotions", "promotionids"].includes(normalizeCode(a.code).toLowerCase())) return false;
         if (!hasVariants) return true;
         return (
           a.isVariant !== true &&
@@ -521,10 +518,6 @@ interface GroupRendererProps {
   validationErrors: { [key: string]: string[] };
   handleChange: (field: string, value: any) => void;
   units: any[];
-  // Identifies the "promotions" attribute so its field can be replaced
-  // by the EntityPicker; null when the category has no marketing set.
-  promotionAttributeId: string | null;
-  promotionOptions: EntityOption[];
   sellerMode?: boolean;
   readOnly?: boolean;
   sellerOfferMode?: boolean;
@@ -540,8 +533,6 @@ const GroupRenderer = memo(
     validationErrors,
     handleChange,
     units,
-    promotionAttributeId,
-    promotionOptions,
     sellerMode = false,
     readOnly = false,
     sellerOfferMode = false,
@@ -573,8 +564,6 @@ const GroupRenderer = memo(
                 validationErrors={validationErrors}
                 handleChange={handleChange}
                 units={units}
-                promotionAttributeId={promotionAttributeId}
-                promotionOptions={promotionOptions}
                 sellerMode={sellerMode}
                 readOnly={readOnly}
                 sellerOfferMode={sellerOfferMode}
@@ -622,31 +611,6 @@ const GroupRenderer = memo(
                 </div>
               );
             }
-            // Intercept the "promotions" attribute and render the
-            // promotion picker instead of a generic AttributeField.
-            if (!sellerOfferMode && promotionAttributeId && a.id === promotionAttributeId) {
-              const value = Array.isArray(productData.promotions)
-                ? productData.promotions
-                : [];
-              return (
-                <div key={a.id}>
-                  <label className="mb-1.5 block text-[13px] font-medium text-foreground">
-                    {a.name}
-                    {a.isRequired && (
-                      <span className="ml-1 text-destructive">*</span>
-                    )}
-                  </label>
-                  <EntityPicker
-                    value={value}
-                    onChange={(next) => handleChange("promotions", next)}
-                    options={promotionOptions}
-                    placeholder="Search promotions…"
-                    emptyMessage="No promotions match your search."
-                    hint="These product-scoped promotions will be updated to include this product. Promotions that apply to all products are applied automatically and aren't listed here."
-                  />
-                </div>
-              );
-            }
             return (
               <div key={a.id}>
                 <AttributeField
@@ -679,8 +643,6 @@ const GroupRenderer = memo(
                 validationErrors={validationErrors}
                 handleChange={handleChange}
                 units={units}
-                promotionAttributeId={promotionAttributeId}
-                promotionOptions={promotionOptions}
                 sellerMode={sellerMode}
                 readOnly={readOnly}
                 sellerOfferMode={sellerOfferMode}
@@ -697,8 +659,6 @@ const GroupRenderer = memo(
     if (prev.units !== next.units) return false;
     if (prev.handleChange !== next.handleChange) return false;
     if (prev.group.id !== next.group.id) return false;
-    if (prev.promotionAttributeId !== next.promotionAttributeId) return false;
-    if (prev.promotionOptions !== next.promotionOptions) return false;
     if (prev.sellerMode !== next.sellerMode) return false;
     if (prev.readOnly !== next.readOnly) return false;
     if (prev.sellerOfferMode !== next.sellerOfferMode) return false;
@@ -709,13 +669,6 @@ const GroupRenderer = memo(
     for (const key of relevantKeys) {
       if (prev.productData[key] !== next.productData[key]) return false;
     }
-    // The promotion picker reads `productData.promotions` directly, and
-    // "promotions" isn't in getGroupRelevantKeys (it's driven by the
-    // intercepted attribute, not the group code), so compare it here.
-    if (prev.productData.promotions !== next.productData.promotions) {
-      return false;
-    }
-
     const prevGroupErrors = prev.validationErrors[prev.group.id] || [];
     const nextGroupErrors = next.validationErrors[next.group.id] || [];
     if (prevGroupErrors.length !== nextGroupErrors.length) return false;
@@ -860,8 +813,6 @@ function SellerOfferFields({
               validationErrors={{}}
               handleChange={update}
               units={units}
-              promotionAttributeId={null}
-              promotionOptions={[]}
               sellerMode
               sellerOfferMode
               offerValues={attributes}
@@ -1405,11 +1356,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
     variantThemes.length > 0 ||
     variantFields.some((field) => field.isVariantAttribute === true) ||
     (sellerMode && sellerOfferAttributes.some((field) => field.isVariantAttribute === true));
-
-  // ================================================================== //
-  // Promotions are managed in the PromotionComposer, not the product form.
-  const promotionAttributeId: string | null = null;
-  const promotionOptions: EntityOption[] = [];
 
   // ------------------------------------------------------------------ //
   // Build renderable steps                                             //
@@ -2111,23 +2057,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
   }
 
   const activeStep = renderSteps[currentStep];
-  const isOffersGroup = (group: GroupNode) => {
-    const code = normalizeCode(group.code).toLowerCase();
-    if (code === "offers" || code === "offerids") return true;
-    return group.attributes.some((attr) => {
-      const attrCode = normalizeCode(attr.code).toLowerCase();
-      return attrCode === "offers" || attrCode === "offerids";
-    });
-  };
-  const activeStepHasOffers =
-    !isSellerExistingProduct &&
-    activeStep?.kind === "attributes" &&
-    activeStep.groups.some(isOffersGroup);
   const visibleGroups =
     activeStep?.kind === "attributes"
-      ? isSellerExistingProduct
-        ? activeStep.groups
-        : activeStep.groups.filter((group) => !isOffersGroup(group))
+      ? activeStep.groups
       : [];
   const protectedVariantIds = (sellerListing?.variants ?? [])
     .filter((variant: any) => variant.isActive !== false && Number(variant.reserved ?? 0) > 0)
@@ -2293,24 +2225,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   )
                 ) : (
                   <div className="space-y-4">
-                    {activeStepHasOffers && (
-                      <ProductOffersSection
-                        productId={
-                          initialProductId ||
-                          (typeof productData._id === "string"
-                            ? productData._id
-                            : undefined)
-                        }
-                        offerIds={
-                          Array.isArray(productData.offerIds)
-                            ? productData.offerIds
-                            : []
-                        }
-                        onChange={(ids) =>
-                          setProductData((prev) => ({ ...prev, offerIds: ids }))
-                        }
-                      />
-                    )}
                     {visibleGroups.map((group) => (
                       <GroupRenderer
                         key={group.id}
@@ -2320,8 +2234,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         validationErrors={validationErrors}
                         handleChange={handleChange}
                         units={units}
-                        promotionAttributeId={promotionAttributeId}
-                        promotionOptions={promotionOptions}
                         sellerMode={sellerMode}
                         readOnly={isSellerExistingProduct}
                       />
