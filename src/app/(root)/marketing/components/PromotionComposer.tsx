@@ -641,6 +641,7 @@ export function PromotionComposer({
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">{activeFields.map(renderCalcField)}</div>
       </fieldset>
 

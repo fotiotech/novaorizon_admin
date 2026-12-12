@@ -72,7 +72,9 @@ export default function EditPromotionClient({
       p.promotionType?.calculationType ?? ("percentage" as const),
     propertyValues,
     scope: {
-      appliesTo: p.scope?.appliesTo === "all" ? "all" : "selected",
+      appliesTo: (p.scope?.appliesTo === "all" ? "all" : "selected") as
+        | "all"
+        | "selected",
       match: (p.scope?.match === "any" ? "any" : "all") as
         | "all"
         | "any",
