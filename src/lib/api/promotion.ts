@@ -31,6 +31,7 @@ export interface PromotionOptions {
   categories: PromotionEntityOption[];
   brands: PromotionEntityOption[];
   collections: { value: string; label: string }[];
+  sellerWorkspace?: boolean;
 }
 
 export interface PromotionListResult {
@@ -50,6 +51,7 @@ export async function getPromotionOptions(): Promise<PromotionOptions> {
     categories: Array.isArray(d?.categories) ? d.categories : [],
     brands: Array.isArray(d?.brands) ? d.brands : [],
     collections: Array.isArray(d?.collections) ? d.collections : [],
+    sellerWorkspace: d?.sellerWorkspace === true,
   };
 }
 

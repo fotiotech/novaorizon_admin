@@ -246,6 +246,7 @@ export async function fetchAvailableItems(
   targetType: string,
   search?: string,
   sortOrder: "asc" | "desc" = "asc",
+  ids?: string[],
 ): Promise<CollectionActionResult<AvailableItem[]>> {
   try {
     const res = await api.get<{ data: AvailableItem[] }>(
@@ -255,6 +256,7 @@ export async function fetchAvailableItems(
           targetType,
           search: search || undefined,
           sortOrder,
+          ids: ids?.length ? ids.join(",") : undefined,
         },
       },
     );

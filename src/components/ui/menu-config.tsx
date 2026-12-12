@@ -153,7 +153,7 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
     roles: ["admin", "seller", "customer"],
     links: [
       { name: "Shipping details", href: "/seller/shipping", icon: <LocalShipping />, roles: ["admin", "seller"] },
-      { name: "Storefront", href: "/seller/storefront", icon: <Storefront />, roles: ["admin", "seller"] },
+      { name: "Store placements", href: "/channels/store/content/placements", icon: <Storefront />, roles: ["admin", "seller"] },
       { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
       { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
     ],
@@ -253,7 +253,7 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
         name: "Collections",
         href: "/catalog/collections",
         icon: <ImageIcon />,
-        roles: ["admin"],
+        roles: ["admin", "seller"],
       },
     ],
   },
@@ -337,11 +337,13 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
   // ── 9. Promotions & Marketing ─────────────────────────────────────
   {
     title: "Marketing",
+    roles: ["admin", "seller"],
     links: [
       {
         name: "Advertising",
         href: "/marketing/ads",
         icon: <Discount />,
+        roles: ["admin"],
         children: [
           { name: "Advertising", href: "/marketing/ads", icon: <Discount /> },
           {
@@ -355,14 +357,16 @@ export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
         name: "Promotions",
         href: "/marketing/promotions",
         icon: <Discount />,
+        roles: ["admin", "seller"],
       },
       {
         name: "Email/SMS/Push",
         href: "/marketing/email_sms",
         icon: <Email />,
+        roles: ["admin"],
       },
-      { name: "Affiliates", href: "/marketing/affiliate", icon: <Code /> },
-      { name: "Campaigns", href: "/marketing/campaigns", icon: <Campaign /> },
+      { name: "Affiliates", href: "/marketing/affiliate", icon: <Code />, roles: ["admin"] },
+      { name: "Campaigns", href: "/marketing/campaigns", icon: <Campaign />, roles: ["admin"] },
     ],
   },
 

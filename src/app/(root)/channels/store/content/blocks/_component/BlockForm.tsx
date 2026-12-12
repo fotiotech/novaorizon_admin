@@ -3,6 +3,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { getSelectedSellerStoreId } from "@/lib/store-context";
 import Spinner from "@/components/Spinner";
 import Notification from "@/components/Notification";
 import { BottomSheet } from "./BottomSheet";
@@ -196,6 +197,7 @@ const INITIAL: FormState = {
 
 export default function BlockForm({ id }: { id?: string }) {
   const router = useRouter();
+  const [storeWorkspace, setStoreWorkspace] = useState(false);
 
   const [formData, setFormData] = useState<FormState>(INITIAL);
   const [loading, setLoading] = useState(Boolean(id));
@@ -205,6 +207,14 @@ export default function BlockForm({ id }: { id?: string }) {
   const [editingSource, setEditingSource] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [presentationOpen, setPresentationOpen] = useState(false);
+
+  useEffect(() => {
+    const isStore = Boolean(getSelectedSellerStoreId());
+    setStoreWorkspace(isStore);
+    if (isStore) {
+      setFormData((current) => ({ ...current, location: "Store" }));
+    }
+  }, []);
 
   const sourceType = formData.source.type;
 
@@ -366,7 +376,7 @@ export default function BlockForm({ id }: { id?: string }) {
 
       const fd = new FormData();
       fd.append("name", formData.name.trim());
-      fd.append("location", formData.location);
+      fd.append("location", storeWorkspace ? "Store" : formData.location);
       fd.append("display", formData.display);
       fd.append("status", formData.status);
       fd.append("order", String(formData.order));
@@ -512,7 +522,11 @@ export default function BlockForm({ id }: { id?: string }) {
                 </select>
               </Field>
 
-              <Field label="Location" required>
+              {storeWorkspace ? (
+                <Field label="Location">
+                  <div className={`${inputCls} flex items-center bg-muted/40`}>This store’s profile</div>
+                </Field>
+              ) : <Field label="Location" required>
                 <select
                   className={inputCls}
                   value={formData.location}
@@ -521,13 +535,13 @@ export default function BlockForm({ id }: { id?: string }) {
                   }
                   disabled={isSubmitting}
                 >
-                  {BLOCK_LOCATIONS.map((l) => (
+                  {BLOCK_LOCATIONS.filter((l) => l !== "Store").map((l) => (
                     <option key={l} value={l}>
                       {l === "pdp" ? "PDP (product page)" : l}
                     </option>
                   ))}
                 </select>
-              </Field>
+              </Field>}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
@@ -631,7 +645,13 @@ export default function BlockForm({ id }: { id?: string }) {
           <fieldset className={fieldsetCls}>
             <legend className={legendCls}>Source</legend>
 
-            <Field label="Type" required hint={SOURCE_HELP[sourceType]}>
+            <Field
+              label="Type"
+              required
+              hint={storeWorkspace && sourceType === "manual"
+                ? "Search for active products created by or listed in this store."
+                : SOURCE_HELP[sourceType]}
+            >
               <select
                 className={inputCls}
                 value={sourceType}
@@ -654,6 +674,7 @@ export default function BlockForm({ id }: { id?: string }) {
                   value={formData.source.items}
                   onChange={(items) => setSource({ items })}
                   disabled={isSubmitting}
+                  storeWorkspace={storeWorkspace}
                 />
               </Field>
             ) : (

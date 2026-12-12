@@ -21,6 +21,7 @@ interface ManualPickerProps {
   onChange: (items: ManualItem[]) => void;
   disabled?: boolean;
   max?: number;
+  storeWorkspace?: boolean;
 }
 
 export function ManualPicker({
@@ -28,6 +29,7 @@ export function ManualPicker({
   onChange,
   disabled,
   max = 50,
+  storeWorkspace = false,
 }: ManualPickerProps) {
   const [refModel, setRefModel] = useState<BlockRefModel>("Product");
   const [search, setSearch] = useState("");
@@ -36,9 +38,14 @@ export function ManualPicker({
   >([]);
   const [loading, setLoading] = useState(false);
   const [labelCache, setLabelCache] = useState<Record<string, string>>({});
+  const selectedKey = value.map((item) => `${item.refModel}:${item.refId}`).join(",");
 
   // Load options for current ref model + search
   useEffect(() => {
+    if (storeWorkspace && refModel === "Product" && search.trim().length < 2) {
+      setOptions([]);
+      return;
+    }
     setLoading(true);
     fetchAvailableItems(refModel, search)
       .then((r) => {
@@ -52,13 +59,14 @@ export function ManualPicker({
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [refModel, search]);
+  }, [refModel, search, storeWorkspace]);
 
   // Resolve labels for already-selected items (when editing an existing block)
   useEffect(() => {
     const models = Array.from(new Set(value.map((v) => v.refModel)));
     models.forEach((m) => {
-      fetchAvailableItems(m, "")
+      const ids = value.filter((item) => item.refModel === m).map((item) => item.refId);
+      fetchAvailableItems(m, "", "asc", storeWorkspace && m === "Product" ? ids : undefined)
         .then((r) => {
           if (!r.success) return;
           const map: Record<string, string> = {};
@@ -70,7 +78,7 @@ export function ManualPicker({
         .catch(console.error);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value.length]);
+  }, [selectedKey, storeWorkspace]);
 
   const has = (id: string) =>
     value.some((v) => v.refModel === refModel && v.refId === id);
@@ -150,7 +158,7 @@ export function ManualPicker({
             disabled={disabled}
             className={selectCls}
           >
-            {BLOCK_REF_MODELS.map((m) => (
+            {(storeWorkspace ? ["Product"] : BLOCK_REF_MODELS).map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
@@ -160,7 +168,7 @@ export function ManualPicker({
         <div className="sm:col-span-2">
           <input
             type="text"
-            placeholder={`Search ${refModel.toLowerCase()}…`}
+            placeholder={`Search ${storeWorkspace ? "your store’s products" : refModel.toLowerCase()}…`}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             disabled={disabled}
@@ -174,7 +182,7 @@ export function ManualPicker({
           <div className="p-4 sm:p-6 text-center text-sm text-gray-500">Loading…</div>
         ) : options.length === 0 ? (
           <div className="p-4 sm:p-6 text-center text-sm text-gray-500">
-            No results.
+            {storeWorkspace && search.trim().length < 2 ? "Enter at least 2 characters to search store products." : "No results."}
           </div>
         ) : (
           options.map((o) => {

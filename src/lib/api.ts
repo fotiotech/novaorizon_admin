@@ -15,7 +15,14 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  if (typeof window !== "undefined" && config.url?.includes("/sellers/me")) {
+  const url = config.url ?? "";
+  const usesStoreWorkspace =
+    url.includes("/sellers/me") ||
+    url.startsWith("/collections") ||
+    url.startsWith("/promotions") ||
+    url.startsWith("/blocks") ||
+    url.startsWith("/upload/s3");
+  if (typeof window !== "undefined" && usesStoreWorkspace) {
     const storeId = window.localStorage.getItem(SELLER_STORE_STORAGE_KEY);
     if (storeId && storeId !== PLATFORM_STORE_CONTEXT) config.headers.set("x-seller-store-id", storeId);
   }

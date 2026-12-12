@@ -1,7 +1,7 @@
 // components/PromotionComposer.tsx
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useForm,
   Controller,
@@ -18,6 +18,7 @@ import {
 } from "@/app/lib/validation/calc-fields";
 import { ProductPicker, type ProductOption } from "./ProductPicker";
 import { previewPromotionRules } from "@/lib/api/promotion";
+import { fetchAvailableItems } from "@/lib/api/collection";
 import { PROMOTION_RULE_FIELDS, operatorsForField } from "@/lib/promotion/rule-fields";
 import { EntityPicker, type EntityOption } from "./EntityPicker";
 import FilesUploader from "@/components/FilesUploader";
@@ -98,6 +99,7 @@ interface Props {
   categories?: EntityOption[];
   brands?: EntityOption[];
   collections?: EntityOption[];
+  sellerWorkspace?: boolean;
   onSubmit: (data: FormValues) => Promise<any>;
 }
 
@@ -199,11 +201,21 @@ export function PromotionComposer({
   categories = [],
   brands = [],
   collections = [],
+  sellerWorkspace = false,
   onSubmit,
 }: Props) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const searchStoreProducts = useCallback(async (query: string, ids?: string[]) => {
+    const result = await fetchAvailableItems("Product", query, "asc", ids);
+    if (!result.success) throw new Error(result.error || "Could not search products.");
+    return (result.data ?? []).map((item) => ({
+      value: item._id,
+      label: item.name,
+      image: item.imageUrl ?? undefined,
+    }));
+  }, []);
 
   const {
     register,
@@ -459,6 +471,8 @@ export function PromotionComposer({
                       options={products}
                       placeholder="Search products…"
                       emptyMessage="No products match your search."
+                      requireQuery={sellerWorkspace}
+                      searchProducts={sellerWorkspace ? searchStoreProducts : undefined}
                     />
                   );
                 }
@@ -682,6 +696,8 @@ export function PromotionComposer({
                     options={products}
                     placeholder="Search products…"
                     emptyMessage="No products match your search."
+                    requireQuery={sellerWorkspace}
+                    searchProducts={sellerWorkspace ? searchStoreProducts : undefined}
                   />
                 )}
               />
@@ -825,6 +841,8 @@ export function PromotionComposer({
                     options={products}
                     placeholder="Search products to exclude…"
                     emptyMessage="No products match your search."
+                    requireQuery={sellerWorkspace}
+                    searchProducts={sellerWorkspace ? searchStoreProducts : undefined}
                   />
                 )}
               />

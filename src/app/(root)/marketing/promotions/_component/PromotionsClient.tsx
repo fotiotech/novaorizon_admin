@@ -1,7 +1,7 @@
 // app/marketing/promotions/_component/PromotionsClient.tsx
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { listPromotions, deletePromotion } from "@/lib/api/promotion";
 import { DeletePromotionButton } from "../../components/DeletePromotionButton";
@@ -15,18 +15,26 @@ export default function PromotionsClient({
 }) {
   const [promotions, setPromotions] = useState<any[]>(initialPromotions);
   const [total, setTotal] = useState(initialTotal);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
       const result = await listPromotions({}, { limit: 100 });
       setPromotions(result.data);
       setTotal(result.total);
+    } catch (err: any) {
+      setError(err?.response?.data?.error || err?.message || "Could not load promotions.");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const handleDelete = useCallback(
     async (id: string) => {
@@ -53,7 +61,11 @@ export default function PromotionsClient({
         </Link>
       </div>
 
-      {promotions.length === 0 ? (
+      {error && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+
+      {loading && promotions.length === 0 ? (
+        <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">Loading promotions…</div>
+      ) : promotions.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
           <p className="text-[15px] font-medium text-foreground">
             No promotions yet

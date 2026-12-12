@@ -19,6 +19,8 @@ interface ProductPickerProps {
   emptyMessage?: string;
   disabled?: boolean;
   maxResults?: number;
+  requireQuery?: boolean;
+  searchProducts?: (query: string, ids?: string[]) => Promise<ProductOption[]>;
 }
 
 const inputCls =
@@ -95,10 +97,15 @@ export function ProductPicker({
   emptyMessage = "No matching products.",
   disabled = false,
   maxResults = 50,
+  requireQuery = false,
+  searchProducts,
 }: ProductPickerProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  const [queryOptions, setQueryOptions] = useState<ProductOption[]>([]);
+  const [labelCache, setLabelCache] = useState<Record<string, ProductOption>>({});
+  const [searching, setSearching] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,8 +114,55 @@ export function ProductPicker({
   const byValue = useMemo(() => {
     const m = new Map<string, ProductOption>();
     for (const o of options) m.set(o.value, o);
+    for (const [id, option] of Object.entries(labelCache)) m.set(id, option);
     return m;
-  }, [options]);
+  }, [options, labelCache]);
+
+  const selectedKey = value.join(",");
+  useEffect(() => {
+    const ids = selectedKey ? selectedKey.split(",") : [];
+    if (!searchProducts || ids.length === 0) return;
+    let active = true;
+    void searchProducts("", ids).then((rows) => {
+      if (!active) return;
+      setLabelCache((current) => ({
+        ...current,
+        ...Object.fromEntries(rows.map((row) => [row.value, row])),
+      }));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [selectedKey, searchProducts]);
+
+  useEffect(() => {
+    if (!searchProducts) return;
+    const q = query.trim();
+    if (q.length < 2) {
+      setQueryOptions([]);
+      setSearching(false);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      setSearching(true);
+      void searchProducts(q)
+        .then((rows) => {
+          if (!active) return;
+          setQueryOptions(rows);
+          setLabelCache((current) => ({
+            ...current,
+            ...Object.fromEntries(rows.map((row) => [row.value, row])),
+          }));
+        })
+        .catch(() => {
+          if (active) setQueryOptions([]);
+        })
+        .finally(() => active && setSearching(false));
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, searchProducts]);
 
   const selected: ProductOption[] = useMemo(
     () =>
@@ -120,7 +174,9 @@ export function ProductPicker({
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const pool = options.filter((o) => !value.includes(o.value));
+    const source = searchProducts ? queryOptions : options;
+    const pool = source.filter((o) => !value.includes(o.value));
+    if (requireQuery && q.length < 2) return [];
     if (!q) return pool.slice(0, maxResults);
     return pool
       .filter(
@@ -129,7 +185,7 @@ export function ProductPicker({
           (o.sku ? o.sku.toLowerCase().includes(q) : false),
       )
       .slice(0, maxResults);
-  }, [query, options, value, maxResults]);
+  }, [query, options, queryOptions, value, maxResults, searchProducts, requireQuery]);
 
   useEffect(() => {
     setHighlight(0);
@@ -246,7 +302,7 @@ export function ProductPicker({
         <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
           {results.length === 0 ? (
             <p className="px-3.5 py-3 text-[13px] text-muted-foreground">
-              {query.trim() ? emptyMessage : "All products selected."}
+              {searching ? "Searching…" : requireQuery && query.trim().length < 2 ? "Enter at least 2 characters to search products." : query.trim() ? emptyMessage : "All products selected."}
             </p>
           ) : (
             <ul ref={listRef} className="max-h-72 overflow-y-auto py-1">

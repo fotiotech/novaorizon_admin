@@ -11,6 +11,7 @@ import {
   fetchAvailableItems,
 } from "@/lib/api/collection";
 import { useRouter } from "next/navigation";
+import { getSelectedSellerStoreId } from "@/lib/store-context";
 import Spinner from "@/components/Spinner";
 import Notification from "@/components/Notification";
 import RuleEditor from "./RuleEditor";
@@ -82,6 +83,7 @@ const EMPTY_RULE: Rule = {
 
 export default function CollectionForm({ id }: { id?: string }) {
   const router = useRouter();
+  const [storeWorkspace, setStoreWorkspace] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +93,7 @@ export default function CollectionForm({ id }: { id?: string }) {
   const [rules, setRules] = useState<Rule[]>([EMPTY_RULE]);
   const [items, setItems] = useState<string[]>([]);
   const [availableItems, setAvailableItems] = useState<any[]>([]);
+  const [itemLabels, setItemLabels] = useState<Record<string, string>>({});
   const [itemSearch, setItemSearch] = useState("");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
@@ -109,6 +112,15 @@ export default function CollectionForm({ id }: { id?: string }) {
     ctaLink: "",
     ctaStyle: "none" as CtaStyle,
   });
+
+  useEffect(() => {
+    setStoreWorkspace(Boolean(getSelectedSellerStoreId()));
+  }, []);
+
+  useEffect(() => {
+    if (!storeWorkspace) return;
+    setFormData((current) => ({ ...current, targetType: "Product" }));
+  }, [storeWorkspace]);
 
   const cfg = useMemo(
     () => ENTITY_METADATA[formData.targetType],
@@ -200,11 +212,28 @@ export default function CollectionForm({ id }: { id?: string }) {
   }, [formData.targetType, prevTarget]);
 
   useEffect(() => {
-    if (formData.type !== "manual") return;
-    fetchAvailableItems(formData.targetType, itemSearch, sortOrder)
-      .then((res) => res.success && setAvailableItems(res.data || []))
+    if (storeWorkspace === null || formData.type !== "manual") return;
+    if (storeWorkspace && itemSearch.trim().length < 2 && items.length === 0) {
+      setAvailableItems([]);
+      return;
+    }
+    fetchAvailableItems(
+      formData.targetType,
+      itemSearch,
+      sortOrder,
+      storeWorkspace && itemSearch.trim().length < 2 ? items : undefined,
+    )
+      .then((res) => {
+        if (!res.success) return;
+        const rows = res.data || [];
+        setAvailableItems(rows);
+        setItemLabels((current) => ({
+          ...current,
+          ...Object.fromEntries(rows.map((item) => [item._id, item.name])),
+        }));
+      })
       .catch(console.error);
-  }, [formData.targetType, formData.type, itemSearch, sortOrder]);
+  }, [formData.targetType, formData.type, itemSearch, sortOrder, storeWorkspace, items]);
 
   /* -------------------------------- handlers ------------------------------- */
 
@@ -458,7 +487,12 @@ export default function CollectionForm({ id }: { id?: string }) {
             </Field>
 
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-              <Field label="Target entity" required>
+              {storeWorkspace ? (
+                <Field label="Target entity">
+                  <div className={`${inputCls} flex items-center bg-muted/40`}>Products in this store</div>
+                  <p className={helperCls}>Store collections can include products you created or currently list.</p>
+                </Field>
+              ) : <Field label="Target entity" required>
                 <select
                   name="targetType"
                   className={inputCls}
@@ -472,7 +506,7 @@ export default function CollectionForm({ id }: { id?: string }) {
                     </option>
                   ))}
                 </select>
-              </Field>
+              </Field>}
 
               <Field label="Collection type" required>
                 <select
@@ -595,7 +629,7 @@ export default function CollectionForm({ id }: { id?: string }) {
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
-                    placeholder={`Search ${cfg.label.toLowerCase()}…`}
+                    placeholder={`Search ${storeWorkspace ? "your store’s products" : cfg.label.toLowerCase()}…`}
                     value={itemSearch}
                     onChange={(e) => setItemSearch(e.target.value)}
                     className={inputCls}
@@ -611,6 +645,28 @@ export default function CollectionForm({ id }: { id?: string }) {
                     <option value="desc">Name (Z → A)</option>
                   </select>
                 </div>
+
+                {storeWorkspace && itemSearch.trim().length < 2 && (
+                  <p className={helperCls}>Search by product name, SKU, barcode, or product code using at least 2 characters.</p>
+                )}
+
+                {items.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {items.map((itemId) => (
+                      <button
+                        key={itemId}
+                        type="button"
+                        onClick={() => toggleItem(itemId)}
+                        disabled={isSubmitting}
+                        className="inline-flex max-w-full items-center gap-2 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary disabled:opacity-50"
+                      >
+                        <span className="max-w-56 truncate">{itemLabels[itemId] || itemId.slice(-6)}</span>
+                        <span aria-hidden>×</span>
+                        <span className="sr-only">Remove selected product</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
@@ -644,7 +700,9 @@ export default function CollectionForm({ id }: { id?: string }) {
                 <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
                   {availableItems.length === 0 ? (
                     <p className="p-4 sm:p-6 text-center text-sm text-muted-foreground">
-                      No {cfg.label.toLowerCase()} found.
+                      {storeWorkspace && itemSearch.trim().length < 2
+                        ? "Enter at least 2 characters to search your store products."
+                        : `No ${cfg.label.toLowerCase()} found.`}
                     </p>
                   ) : (
                     availableItems.map((item) => {

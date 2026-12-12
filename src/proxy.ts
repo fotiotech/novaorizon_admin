@@ -27,6 +27,12 @@ const SELLER_SHARED_ROUTES = new Set([
   "/orders/orders",
 ]);
 
+const SELLER_SHARED_PREFIXES = [
+  "/catalog/collections",
+  "/marketing/promotions",
+  "/channels/store/content/placements",
+];
+
 interface SessionClaims extends JWTPayload {
   sub: string;
   role: AppRole;
@@ -90,6 +96,11 @@ export default async function proxy(request: NextRequest) {
     );
     return NextResponse.redirect(url);
   }
+  if (pathname === "/seller/storefront") {
+    const url = nextUrl.clone();
+    url.pathname = "/channels/store/content/placements";
+    return NextResponse.redirect(url);
+  }
   const cookie = request.cookies.get(SESSION_COOKIE);
 
   console.log(
@@ -151,12 +162,26 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // Account profile pages belong to the signed-in user, regardless of
+  // whether the account is a platform admin, seller, customer, or support.
+  // Keep profile sub-pages (addresses and payment methods) under the same
+  // shared access rule.
+  if (
+    pathname === "/profile" ||
+    pathname.startsWith("/profile/") ||
+    pathname === "/settings/notifications" ||
+    pathname.startsWith("/settings/notifications/")
+  ) {
+    return NextResponse.next();
+  }
+
   if (claims.role === "seller") {
     if (
       SELLER_SHARED_ROUTES.has(pathname) ||
       pathname === "/catalog/products/new" ||
       pathname.startsWith("/catalog/products/edit/") ||
       pathname.startsWith("/catalog/products/list/") ||
+      SELLER_SHARED_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
       pathname === "/seller" ||
       pathname.startsWith("/seller/")
     ) {

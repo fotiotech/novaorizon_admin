@@ -24,7 +24,13 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     "/dashboard/overview",
     "/catalog/products",
     "/orders/orders",
-  ].includes(pathname ?? "") || pathname === "/catalog/products/new" || Boolean(pathname?.startsWith("/catalog/products/edit/") || pathname?.startsWith("/catalog/products/list/"));
+  ].includes(pathname ?? "") || pathname === "/catalog/products/new" || Boolean(
+    pathname?.startsWith("/catalog/products/edit/") ||
+      pathname?.startsWith("/catalog/products/list/") ||
+      pathname?.startsWith("/catalog/collections") ||
+      pathname?.startsWith("/marketing/promotions") ||
+      pathname?.startsWith("/channels/store/content/placements"),
+  );
   const hasStoreContext = Boolean(
     pathname?.startsWith("/seller") ||
       ((user?.role === "seller" || user?.role === "admin") && isSharedStoreRoute),

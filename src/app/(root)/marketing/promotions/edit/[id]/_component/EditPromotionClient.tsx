@@ -1,9 +1,9 @@
 // app/marketing/promotions/edit/[id]/_component/EditPromotionClient.tsx
 "use client";
 
+import { useEffect, useState } from "react";
 import { PromotionComposer } from "@/app/(root)/marketing/components/PromotionComposer";
-import { updatePromotion } from "@/lib/api/promotion";
-import type { PromotionOptions } from "@/lib/api/promotion";
+import { getPromotion, getPromotionOptions, updatePromotion, type PromotionOptions } from "@/lib/api/promotion";
 
 /** Coerce an array of ObjectIds OR populated docs → string IDs. */
 function toIdList(arr: any[] | undefined | null): string[] {
@@ -15,19 +15,30 @@ function toIdList(arr: any[] | undefined | null): string[] {
 
 export default function EditPromotionClient({
   promotionId,
-  promotion,
-  options,
-  initialError = null,
 }: {
   promotionId: string;
-  promotion: any | null;
-  options: PromotionOptions | null;
-  initialError?: string | null;
 }) {
-  if (initialError) {
+  const [promotion, setPromotion] = useState<any | null>(null);
+  const [options, setOptions] = useState<PromotionOptions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    Promise.all([getPromotion(promotionId), getPromotionOptions()])
+      .then(([promotionData, optionsData]) => {
+        if (!active) return;
+        setPromotion(promotionData);
+        setOptions(optionsData);
+      })
+      .catch((err: any) => {
+        if (active) setError(err?.response?.data?.error || err?.message || "Failed to load promotion.");
+      });
+    return () => { active = false; };
+  }, [promotionId]);
+
+  if (error) {
     return (
       <div className="mx-auto w-full max-w-3xl sm:px-6">
-        <p className="text-[13px] text-destructive">{initialError}</p>
+        <p className="text-[13px] text-destructive">{error}</p>
       </div>
     );
   }
@@ -113,6 +124,7 @@ export default function EditPromotionClient({
         categories={options.categories}
         brands={options.brands}
         collections={options.collections}
+        sellerWorkspace={options.sellerWorkspace}
         onSubmit={(data: any) => updatePromotion(promotionId, data)}
       />
     </div>
