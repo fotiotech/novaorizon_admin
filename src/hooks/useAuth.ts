@@ -69,6 +69,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Include the audience in the body as well as the shared API header so
     // logout still targets the admin cookie if a proxy drops custom headers.
     await api.post("/auth/logout", { audience: "admin" });
+    // The API normally clears the shared session cookie. Expire it once more
+    // from this origin so Vercel also clears host-only cookies and cookies
+    // scoped to the admin site's parent domain.
+    const response = await fetch("/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error("Could not clear the admin session cookie");
     setUser(null);
   }, []);
 

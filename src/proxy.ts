@@ -13,6 +13,7 @@ const PUBLIC_PATHS = [
   "/auth/sign_up",
   "/auth/error",
   "/auth/unauthorized",
+  "/auth/logout",
   "/auth/verify",
   "/auth/reset-password",
 ];
