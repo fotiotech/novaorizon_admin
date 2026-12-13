@@ -250,35 +250,40 @@ function stripVariantGroups(
   groups: GroupNode[],
   hasVariants = false,
   variantThemeCodes: Set<string> = new Set(),
+  perVariantCodes: Set<string> = new Set(),
 ): GroupNode[] {
   return groups
     .filter((g) => {
       const code = normalizeCode(g.code);
       if (VARIANT_GROUP_CODES.has(code)) return false;
       if (["offers", "offerids", "promotions", "promotionids"].includes(code.toLowerCase())) return false;
-      // Inventory is per-variant when variants exist; otherwise it is the
-      // product's own stock section (per-category).
-      if (hasVariants && code === "inventory") return false;
+      // Inventory and product code are per-variant when variants exist.
+      if (hasVariants && (code === "inventory" || code === "productCode")) return false;
       return true;
     })
     .map((g) => ({
       ...g,
-      // When variants exist, flagged attributes only belong in the Variants
-      // step. Without variants they are ordinary product fields.
+      // When variants exist, only attributes explicitly selected as
+      // per-variant belong in the Variants step. Unselected flagged
+      // attributes stay editable as shared product-level fields.
       attributes: g.attributes.filter((a) => {
         if (a.isOffer === true) return false;
         if (["offers", "offerids", "promotions", "promotionids"].includes(normalizeCode(a.code).toLowerCase())) return false;
         if (!hasVariants) return true;
-        return (
-          a.isVariant !== true &&
-          a.isVariantAttribute !== true &&
-          !variantThemeCodes.has(normalizeCode(a.code))
-        );
+        const attrCode = normalizeCode(a.code);
+        if (a.isVariant === true || variantThemeCodes.has(attrCode)) {
+          return false;
+        }
+        if (a.isVariantAttribute === true) {
+          return !perVariantCodes.has(attrCode);
+        }
+        return true;
       }),
       children: stripVariantGroups(
         g.children || [],
         hasVariants,
         variantThemeCodes,
+        perVariantCodes,
       ),
     }))
     .filter((g) => g.attributes.length > 0 || g.children.length > 0);
@@ -1232,6 +1237,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
   // Variants — group-code driven                                       //
   // ================================================================== //
   const hasVariants = isEnabledFlag(productData.hasVariants);
+  // Codes of category attributes the admin chose to capture per variant.
+  // Unselected isVariantAttribute fields are saved once on the product.
+  const [perVariantFieldCodes, setPerVariantFieldCodes] = useState<string[]>([]);
+  const variantSelectionInitRef = useRef(false);
 
   const variantThemes = useMemo(() => {
     const seen = new Set<string>();
@@ -1290,6 +1299,36 @@ const ProductForm: React.FC<ProductFormProps> = ({
     [steps],
   );
 
+  const variantAttributeCandidates = useMemo(() => {
+    const out: { field: AttributeDetail; groupCode: string }[] = [];
+    const seen = new Set<string>();
+    const walk = (groups: GroupNode[]) => {
+      for (const group of groups) {
+        const groupCode = normalizeCode(group.code);
+        for (const attr of group.attributes ?? []) {
+          if (attr.isOffer === true) continue;
+          if (attr.isVariantAttribute !== true) continue;
+          if (VARIANT_GROUP_CODES.has(groupCode)) continue;
+          const lowerGroup = groupCode.toLowerCase();
+          if (lowerGroup === "inventory" || lowerGroup === "productcode") continue;
+          const key = normalizeCode(attr.code);
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          out.push({ field: attr, groupCode });
+        }
+        walk(group.children ?? []);
+      }
+    };
+    steps.forEach((step) => walk(step.groups));
+    return out;
+  }, [steps]);
+
+  // Product code fields are per-variant by definition when variants exist.
+  const forcedVariantFields = useMemo(() => {
+    const group = findGroupInSteps(steps, "productCode");
+    return (group?.attributes ?? []).filter((attr) => attr.isOffer !== true);
+  }, [steps]);
+
   const variantFields = useMemo(() => {
     const seen = new Set<string>();
     const out: AttributeDetail[] = [];
@@ -1317,13 +1356,16 @@ const ProductForm: React.FC<ProductFormProps> = ({
       add({ ...attr, code: canonical });
     });
 
-    let flagged = 0;
+    forcedVariantFields.forEach((attr) => add(attr));
+
+    const selectedCodes = new Set(perVariantFieldCodes);
     const walk = (groups: GroupNode[]) => {
       for (const group of groups) {
         for (const attr of group.attributes ?? []) {
           if (attr.isVariantAttribute !== true) continue;
           if (attr.isOffer === true) continue;
-          flagged += 1;
+          const key = normalizeCode(attr.code);
+          if (hasVariants && !selectedCodes.has(key)) continue;
           add(attr);
         }
         walk(group.children ?? []);
@@ -1332,7 +1374,41 @@ const ProductForm: React.FC<ProductFormProps> = ({
     steps.forEach((step) => walk(step.groups));
 
     return out;
-  }, [steps, inventoryGroup, sellerMode, sellerReviewMode, sellerEditRequestMode]);
+  }, [
+    steps,
+    inventoryGroup,
+    forcedVariantFields,
+    perVariantFieldCodes,
+    hasVariants,
+    sellerMode,
+    sellerReviewMode,
+    sellerEditRequestMode,
+  ]);
+
+  // Default every flagged attribute to per-variant on new products; for saved
+  // products, only fields actually present in variant rows stay per-variant.
+  useEffect(() => {
+    if (variantSelectionInitRef.current) return;
+    if (steps.length === 0) return;
+    if (hasVariants && !Array.isArray(productData.variants)) return;
+    variantSelectionInitRef.current = true;
+    const candidates = variantAttributeCandidates.map(({ field }) =>
+      normalizeCode(field.code),
+    );
+    const rows = Array.isArray(productData.variants) ? productData.variants : [];
+    setPerVariantFieldCodes(
+      candidates.filter(
+        (code) =>
+          rows.length === 0 ||
+          rows.some((variant: any) => !isEmptyValue(variant?.[code])),
+      ),
+    );
+  }, [
+    variantAttributeCandidates,
+    steps.length,
+    hasVariants,
+    productData.variants,
+  ]);
 
   const sellerOfferAttributes = useMemo(() => {
     const out: AttributeDetail[] = [];
@@ -1354,7 +1430,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
   const hasVariantConfig =
     variantThemes.length > 0 ||
-    variantFields.some((field) => field.isVariantAttribute === true) ||
+    variantAttributeCandidates.length > 0 ||
     (sellerMode && sellerOfferAttributes.some((field) => field.isVariantAttribute === true));
 
   // ------------------------------------------------------------------ //
@@ -1377,6 +1453,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
           step.groups,
           hasVariants,
           new Set(variantThemes.map((attr) => normalizeCode(attr.code))),
+          new Set(perVariantFieldCodes),
         ),
       }))
       .filter((s) => isSellerExistingProduct || s.groups.length > 0);
@@ -1402,7 +1479,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     return list.sort(
       (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
     );
-  }, [steps, hasVariants, hasVariantConfig, variantThemes, sellerMode, isSellerExistingProduct]);
+  }, [steps, hasVariants, hasVariantConfig, variantThemes, perVariantFieldCodes, sellerMode, isSellerExistingProduct]);
 
   useEffect(() => {
     if (currentStep >= renderSteps.length && renderSteps.length > 0) {
@@ -1462,6 +1539,34 @@ const ProductForm: React.FC<ProductFormProps> = ({
       });
     }
   }, [variantFields, variantThemes]);
+
+  const handleTogglePerVariantField = useCallback(
+    (code: string, active: boolean) => {
+      setPerVariantFieldCodes((previous) =>
+        active
+          ? previous.includes(code)
+            ? previous
+            : [...previous, code]
+          : previous.filter((item) => item !== code),
+      );
+      if (!active) {
+        // Keep the value currently being edited for the first combination as
+        // the shared product-level value when it becomes shared.
+        setProductData((previous) => {
+          const first = Array.isArray(previous.variants)
+            ? previous.variants[0]
+            : null;
+          if (!first || typeof first !== "object") return previous;
+          const value = (first as any)[code];
+          if (value === undefined || value === null || value === "") {
+            return previous;
+          }
+          return { ...previous, [code]: value };
+        });
+      }
+    },
+    [],
+  );
 
   // When variants are switched on (or a product with variants loads with no
   // rows), seed one combination from the current product values. It represents
@@ -1837,13 +1942,23 @@ const ProductForm: React.FC<ProductFormProps> = ({
           toast.success(sellerListing ? "Your store offer was updated." : "Your store offer is live.", { id: toastId });
         } else {
           const rootCore = sellerOfferCore(sellerOffer.attributes);
+          const sharedVariantCodes = new Set(
+            variantAttributeCandidates
+              .map(({ field }) => normalizeCode(field.code))
+              .filter((code) => !perVariantFieldCodes.includes(code)),
+          );
           const variants = hasVariants
             ? (Array.isArray(productData.variants) ? productData.variants : []).map((variant: any, index: number) => {
                 const variantId = String(variant.variantId ?? variant._id ?? variant.sku ?? `variant-${index}`);
                 const productCode = variant.productCode ?? (
                   variant.type && variant.value ? { type: variant.type, value: variant.value } : undefined
                 );
-                return { variantId, attributes: variant, productCode };
+                const attributes = Object.fromEntries(
+                  Object.entries(variant as Record<string, any>).filter(
+                    ([key]) => !sharedVariantCodes.has(normalizeCode(key)),
+                  ),
+                );
+                return { variantId, attributes, productCode };
               })
             : undefined;
           const variantOffers = hasVariants
@@ -1915,6 +2030,22 @@ const ProductForm: React.FC<ProductFormProps> = ({
         delete payload.variants;
         delete payload.variantThemes;
         delete payload.variantValues;
+      } else if (Array.isArray(payload.variants)) {
+        // Fields that are no longer per-variant must not linger inside saved
+        // variant rows; they are persisted once on the product instead.
+        const sharedVariantCodes = new Set(
+          variantAttributeCandidates
+            .map(({ field }) => normalizeCode(field.code))
+            .filter((code) => !perVariantFieldCodes.includes(code)),
+        );
+        payload.variants = payload.variants.map((variant: any) => {
+          if (!variant || typeof variant !== "object") return variant;
+          const next = { ...variant };
+          for (const code of sharedVariantCodes) {
+            delete next[code];
+          }
+          return next;
+        });
       }
 
       if (payload.categoryId)
@@ -2214,14 +2345,55 @@ const ProductForm: React.FC<ProductFormProps> = ({
                       })}
                     />
                   ) : (
-                    <VariantsManager
-                      productId={productId}
-                      product={productData}
-                      attributes={variantThemes}
-                      variantFields={variantFields}
-                      sellerMode={isSellerCatalogMode}
-                      onUpdate={handleChange}
-                    />
+                    <div className="space-y-3">
+                      {variantAttributeCandidates.length > 0 && (
+                        <div className="rounded-xl border border-border bg-card p-4">
+                          <p className="text-sm font-semibold">Fields per variant</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Choose which flagged attributes change per combination.
+                            Unselected attributes are saved once on the product and stay
+                            identical across variants.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {variantAttributeCandidates.map(({ field }) => {
+                              const code = normalizeCode(field.code);
+                              const active = perVariantFieldCodes.includes(code);
+                              return (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  onClick={() =>
+                                    handleTogglePerVariantField(code, !active)
+                                  }
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                    active
+                                      ? "border-primary bg-primary/10 text-primary"
+                                      : "border-border bg-background text-muted-foreground hover:border-primary/50"
+                                  }`}
+                                >
+                                  {active ? "✓ " : ""}
+                                  {field.name ?? code}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {variantThemes.length > 0 && (
+                            <p className="mt-2 text-[11px] text-muted-foreground">
+                              Variant axes are always per variant:{" "}
+                              {variantThemes.map((attr) => attr.name ?? attr.code).join(", ")}.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      <VariantsManager
+                        productId={productId}
+                        product={productData}
+                        attributes={variantThemes}
+                        variantFields={variantFields}
+                        sellerMode={isSellerCatalogMode}
+                        onUpdate={handleChange}
+                      />
+                    </div>
                   )
                 ) : (
                   <div className="space-y-4">

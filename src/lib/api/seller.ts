@@ -72,27 +72,86 @@ export async function getSellerListings() {
   return res.data?.data ?? [];
 }
 
+/**
+ * Seller storefront content uses the same shared collection/promotion routes as
+ * the platform admin. \`lib/api.ts\` attaches x-seller-store-id for those paths, so
+ * the API scopes every read and write to the selected store.
+ */
 export async function getSellerStorefront() {
-  const res = await api.get("/sellers/me/storefront");
-  return res.data?.data ?? { products: [], collections: [], promotions: [] };
+  const [productsRes, collectionsRes, promotionsRes] = await Promise.all([
+    api.get("/collections/available-items", {
+      params: { targetType: "Product", all: 1 },
+    }),
+    api.get("/collections", { params: { targetType: "Product" } }),
+    api.get("/promotions"),
+  ]);
+  const dataOrEmpty = (value: any) => (Array.isArray(value?.data?.data) ? value.data.data : []);
+  return {
+    products: dataOrEmpty(productsRes),
+    collections: dataOrEmpty(collectionsRes),
+    promotions: dataOrEmpty(promotionsRes),
+  };
 }
 
 export async function createSellerCollection(input: Record<string, unknown>) {
-  const res = await api.post("/sellers/me/storefront/collections", input);
+  const inputAny = input as any;
+  const res = await api.post("/collections", {
+    name: inputAny.name,
+    description: inputAny.description ?? "",
+    targetType: "Product",
+    type: "manual",
+    status: "active",
+    order: 0,
+    items: Array.isArray(inputAny.productIds) ? inputAny.productIds : [],
+  });
   return res.data?.data;
 }
 
 export async function deleteSellerCollection(id: string) {
-  return api.delete(`/sellers/me/storefront/collections/${encodeURIComponent(id)}`);
+  return api.delete(`/collections/${encodeURIComponent(id)}`);
 }
 
 export async function createSellerPromotion(input: Record<string, unknown>) {
-  const res = await api.post("/sellers/me/storefront/promotions", input);
+  const inputAny = input as any;
+  const calculationType =
+    inputAny.calculationType === "fixed_amount" ? "fixed_amount" : "percentage";
+  const res = await api.post("/promotions", {
+    name: inputAny.name,
+    description: inputAny.description ?? "",
+    code: inputAny.code || undefined,
+    calculationType,
+    propertyValues:
+      calculationType === "percentage"
+        ? { percentage: Number(inputAny.value) }
+        : { amount: Number(inputAny.value) },
+    startDate: inputAny.startDate,
+    endDate: inputAny.endDate,
+    isActive: true,
+    priority: 0,
+    scope: {
+      appliesTo: "selected",
+      match: "all",
+      rules: [],
+      productIds: Array.isArray(inputAny.productIds) ? inputAny.productIds : [],
+      categoryIds: [],
+      brandIds: [],
+      collectionIds: [],
+      excludeProductIds: [],
+    },
+    customerEligibility: {
+      allCustomers: true,
+      customerGroupIds: [],
+      minOrderAmount: 0,
+    },
+    usageLimits: { totalUses: null, perCustomer: null, perOrder: 1 },
+    stackable: false,
+    exclusiveWith: [],
+  });
   return res.data?.data;
 }
 
 export async function deactivateSellerPromotion(id: string) {
-  return api.delete(`/sellers/me/storefront/promotions/${encodeURIComponent(id)}`);
+  return api.patch(`/promotions/${encodeURIComponent(id)}`, { isActive: false });
 }
 
 export async function getSellerCarriers() {
