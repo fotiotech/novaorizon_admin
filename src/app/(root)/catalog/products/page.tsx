@@ -170,6 +170,25 @@ const StatusBadge = memo(function StatusBadge({
   );
 });
 
+function hasFrenchTranslation(product: Product): boolean {
+  const fr = (product as any).translations?.fr;
+  if (!fr || typeof fr !== "object") return false;
+  return Object.values(fr).some(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+}
+
+const FrenchBadge = memo(function FrenchBadge() {
+  return (
+    <span
+      className="inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400"
+      title="French translation available"
+    >
+      FR
+    </span>
+  );
+});
+
 const StatItem = memo(function StatItem({
   label,
   value,
@@ -1095,6 +1114,9 @@ function AdminProductsPage() {
                                 {product.name || "Untitled"}
                               </Link>
                               <StatusBadge status={product.status} />
+                              {hasFrenchTranslation(product) ? (
+                                <FrenchBadge />
+                              ) : null}
                             </div>
                             {product.tags?.length > 0 && (
                               <p className="truncate text-xs text-muted-foreground">
@@ -1190,6 +1212,7 @@ function AdminProductsPage() {
                           {product.name || "Untitled"}
                         </Link>
                         <StatusBadge status={product.status} />
+                        {hasFrenchTranslation(product) ? <FrenchBadge /> : null}
                       </div>
                       {product.tags?.length > 0 && (
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">

@@ -162,6 +162,94 @@ export default function PageForm({ initialData }: PageFormProps) {
         )}
       </div>
 
+      {/* French translation */}
+      <fieldset className="mb-4 rounded-md border border-gray-200 p-4">
+        <legend className="px-1 text-sm font-semibold text-gray-700">
+          French translation (optionnel)
+        </legend>
+        <div className="mb-3">
+          <label
+            htmlFor="frTitle"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Titre (FR)
+          </label>
+          <input
+            type="text"
+            id="frTitle"
+            name="frTitle"
+            maxLength={120}
+            defaultValue={initialData?.translations?.fr?.title || ""}
+            className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+          />
+        </div>
+        <div className="mb-3">
+          <label
+            htmlFor="frExcerpt"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Extrait (FR)
+          </label>
+          <textarea
+            id="frExcerpt"
+            name="frExcerpt"
+            rows={2}
+            maxLength={300}
+            defaultValue={initialData?.translations?.fr?.excerpt || ""}
+            className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+          />
+        </div>
+        <div className="mb-3">
+          <label
+            htmlFor="frContent"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Contenu (FR)
+          </label>
+          <textarea
+            id="frContent"
+            name="frContent"
+            rows={8}
+            defaultValue={initialData?.translations?.fr?.content || ""}
+            className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+          />
+        </div>
+        <div className="mb-3">
+          <label
+            htmlFor="frMetaTitle"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Méta titre (FR, max 60)
+          </label>
+          <input
+            type="text"
+            id="frMetaTitle"
+            name="frMetaTitle"
+            maxLength={60}
+            defaultValue={initialData?.translations?.fr?.metaTitle || ""}
+            className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="frMetaDescription"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Méta description (FR, max 160)
+          </label>
+          <textarea
+            id="frMetaDescription"
+            name="frMetaDescription"
+            rows={2}
+            maxLength={160}
+            defaultValue={
+              initialData?.translations?.fr?.metaDescription || ""
+            }
+            className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+          />
+        </div>
+      </fieldset>
+
       {/* Meta Title */}
       <div className="mb-4">
         <label

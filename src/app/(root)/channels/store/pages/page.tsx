@@ -29,6 +29,7 @@ interface PageItem {
   publishedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  translations?: Record<string, Record<string, unknown>> | null;
 }
 
 // ------------------------------------------------------------------
@@ -75,6 +76,25 @@ function formatDate(iso?: string | null): string {
     day: "numeric",
   });
 }
+
+function hasFrenchTranslation(page: PageItem): boolean {
+  const fr = page.translations?.fr;
+  if (!fr || typeof fr !== "object") return false;
+  return Object.values(fr).some(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+}
+
+const FrenchBadge = memo(function FrenchBadge() {
+  return (
+    <span
+      className="ml-2 inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20"
+      title="French translation available"
+    >
+      FR
+    </span>
+  );
+});
 
 // ------------------------------------------------------------------
 // Empty state
@@ -370,6 +390,7 @@ export default function PagesList() {
                           className="block truncate text-sm font-medium text-foreground transition hover:text-primary"
                         >
                           {page.title || "Untitled"}
+                          {hasFrenchTranslation(page) ? <FrenchBadge /> : null}
                         </Link>
                       </td>
                       <td className="px-3 py-3 sm:px-4">
@@ -421,6 +442,7 @@ export default function PagesList() {
                         className="block truncate text-sm font-medium text-foreground transition hover:text-primary"
                       >
                         {page.title || "Untitled"}
+                        {hasFrenchTranslation(page) ? <FrenchBadge /> : null}
                       </Link>
                       <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
                         {page.slug || "—"}

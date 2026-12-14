@@ -215,6 +215,14 @@ export const generatedNavSections: GeneratedNavSection[] = [
         roles: ["admin","seller"],
       },
       {
+        id: "product-translations",
+        label: "Product translations",
+        icon: "pages",
+        web: "/catalog/products/translations",
+        mobile: "productTranslations",
+        roles: ["admin"],
+      },
+      {
         id: "product-review",
         label: "Product review",
         icon: "review",

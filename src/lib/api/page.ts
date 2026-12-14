@@ -32,6 +32,33 @@ function formDataToObject(formData: FormData): Record<string, any> {
   return obj;
 }
 
+/**
+ * Pulls the French translation inputs (frTitle, frContent, …) out of the form
+ * payload and nests them under `translations.fr`, matching the API contract.
+ */
+const FRENCH_FIELDS: Record<string, string> = {
+  frTitle: "title",
+  frExcerpt: "excerpt",
+  frContent: "content",
+  frMetaTitle: "metaTitle",
+  frMetaDescription: "metaDescription",
+};
+
+function withTranslations(raw: Record<string, any>): Record<string, any> {
+  const fr: Record<string, string> = {};
+  for (const [field, target] of Object.entries(FRENCH_FIELDS)) {
+    const value = raw[field];
+    if (typeof value === "string" && value.trim()) {
+      fr[target] = value.trim();
+    }
+    delete raw[field];
+  }
+  if (Object.keys(fr).length > 0) {
+    raw.translations = { fr };
+  }
+  return raw;
+}
+
 function fieldErrors(err: any): PageFieldErrors | undefined {
   const raw = err?.response?.data?.fieldErrors;
   if (raw && typeof raw === "object") return raw as PageFieldErrors;
@@ -80,7 +107,7 @@ export async function getPageBySlug(slug: string): Promise<any | null> {
 
 /** POST /api/pages — admin only */
 export async function createPage(formData: FormData): Promise<PageActionResult> {
-  const raw = formDataToObject(formData);
+  const raw = withTranslations(formDataToObject(formData));
   // Coerce publishedAt to null when the field was left empty.
   if (raw.publishedAt === "") raw.publishedAt = null;
 
@@ -101,7 +128,7 @@ export async function updatePage(
   id: string,
   formData: FormData,
 ): Promise<PageActionResult> {
-  const raw = formDataToObject(formData);
+  const raw = withTranslations(formDataToObject(formData));
   if (raw.publishedAt === "") raw.publishedAt = null;
 
   try {
