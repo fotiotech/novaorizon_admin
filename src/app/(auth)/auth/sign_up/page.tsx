@@ -16,6 +16,8 @@ export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [countryCode, setCountryCode] = useState("+237");
+  const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -30,11 +32,19 @@ export default function SignupPage() {
         store = await createMySellerStore(businessName.trim());
         await refresh();
       } else {
+        const phoneDigits = phone.replace(/\D/g, "");
+        if (phoneDigits.length < 6 || phoneDigits.length > 15) {
+          throw new Error("Enter a valid phone number.");
+        }
         const response = await api.post("/auth/signup", {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           password,
           businessName: businessName.trim(),
+          phone: {
+            countryCode: countryCode.trim() || "+237",
+            number: phone.trim(),
+          },
         });
         store = response.data?.data?.store;
         await refresh();
@@ -122,7 +132,7 @@ export default function SignupPage() {
         <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
           {user
             ? `You’re signed in as ${user.email}. Create a store, then complete its business and delivery details.`
-            : "Create your account and first store. You can complete the business and delivery details in the next step."}
+            : "Create your account and name your first store. Next you will add your store and payment details."}
         </p>
 
         <form onSubmit={submit} className="mt-7 space-y-4">
@@ -150,6 +160,32 @@ export default function SignupPage() {
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </label>
+              <div className="space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+                <span>Phone number</span>
+                <div className="flex gap-2">
+                  <input
+                    className={`${inputClass} w-24`}
+                    inputMode="tel"
+                    autoComplete="tel-country-code"
+                    aria-label="Country code"
+                    value={countryCode}
+                    onChange={(event) => setCountryCode(event.target.value)}
+                  />
+                  <input
+                    className={inputClass}
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    placeholder="6XX XXX XXX"
+                    required
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                  />
+                </div>
+                <span className="block text-xs font-normal text-gray-500">
+                  Used for account and payout confirmations. Store and payment
+                  details are completed next.
+                </span>
+              </div>
               <label className="block space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
                 Password
                 <input

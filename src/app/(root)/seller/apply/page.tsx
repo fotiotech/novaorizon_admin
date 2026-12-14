@@ -10,7 +10,6 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import {
   getSellerOnboarding,
-  saveOnboardingAccount,
   saveOnboardingPayment,
   saveOnboardingStore,
   savePreferredLanguage,
@@ -25,7 +24,7 @@ const LABEL =
   "mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground";
 const SECTION = "space-y-4 rounded-2xl bg-muted/40 p-4 sm:p-5";
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2;
 
 const OPERATORS = [
   { value: "CM_MTNMOBILEMONEY", key: "seller.payment.operator.mtn" },
@@ -119,14 +118,10 @@ export default function SellerOnboardingPage() {
       setPending(data.status !== "approved");
     } else {
       setDone(false);
-      // A store that already has every field filled but is not approved yet
-      // (for example a rejected legacy application) stays editable and lands
-      // on the last step instead of showing the completion screen.
-      setStep(
-        data.currentStep >= 4
-          ? 3
-          : ((Math.min(Math.max(data.currentStep, 1), 3) as Step) || 1),
-      );
+      // Account is created at signup; onboarding starts at Store (step 1) and
+      // Payment (step 2). A store with all fields filled but not approved yet
+      // lands on Payment so the seller can review and resubmit.
+      setStep(data.currentStep >= 3 ? 2 : 1);
     }  }, []);
 
   useEffect(() => {
@@ -157,12 +152,6 @@ export default function SellerOnboardingPage() {
     setForm((current) => ({ ...current, language: next }));
     void savePreferredLanguage(next);
   };
-
-  const accountPayload = () => ({
-    name: form.name.trim(),
-    phone: { countryCode: form.countryCode.trim(), number: form.phone.trim() },
-    language: locale,
-  });
 
   const storePayload = () => ({
     businessName: form.businessName.trim(),
@@ -196,20 +185,6 @@ export default function SellerOnboardingPage() {
     operator: form.operator,
   });
 
-  const saveAccount = async (): Promise<boolean> => {
-    if (!form.name.trim() || form.phone.replace(/\D/g, "").length < 6) {
-      setError(t("seller.error.account"));
-      return false;
-    }
-    const result = await saveOnboardingAccount(accountPayload());
-    if (!result.success) {
-      setError(result.error ?? t("common.unexpectedError"));
-      return false;
-    }
-    if (result.onboarding) hydrate(result.onboarding);
-    return true;
-  };
-
   const saveStore = async (): Promise<boolean> => {
     if (
       !form.businessName.trim() ||
@@ -235,10 +210,9 @@ export default function SellerOnboardingPage() {
     setError(null);
     setSaving(true);
     try {
+      // Step 1 is Store details; the payment step submits the application.
       if (step === 1) {
-        if (await saveAccount()) setStep(2);
-      } else if (step === 2) {
-        if (await saveStore()) setStep(3);
+        if (await saveStore()) setStep(2);
       }
     } finally {
       setSaving(false);
@@ -275,9 +249,8 @@ export default function SellerOnboardingPage() {
 
   const steps = useMemo(
     () => [
-      { id: 1, label: t("seller.step.account") },
-      { id: 2, label: t("seller.step.store") },
-      { id: 3, label: t("seller.step.payment") },
+      { id: 1, label: t("seller.step.store") },
+      { id: 2, label: t("seller.step.payment") },
     ],
     [t],
   );
@@ -326,6 +299,11 @@ export default function SellerOnboardingPage() {
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             {t("seller.subtitle")}
           </p>
+          {onboarding?.user.email ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("seller.account.signedInAs")} {onboarding.user.email}
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted p-1">
           {(["en", "fr"] as Locale[]).map((option) => (
@@ -380,10 +358,8 @@ export default function SellerOnboardingPage() {
 
       <p className="mt-5 text-sm text-muted-foreground">
         {step === 1
-          ? t("seller.step.accountHint")
-          : step === 2
-            ? t("seller.step.storeHint")
-            : t("seller.step.paymentHint")}
+          ? t("seller.step.storeHint")
+          : t("seller.step.paymentHint")}
       </p>
 
       {error && (
@@ -394,69 +370,6 @@ export default function SellerOnboardingPage() {
 
       <div className="mt-4">
         {step === 1 && (
-          <div className={SECTION}>
-            <label className="block">
-              <span className={LABEL}>{t("seller.account.fullName")}</span>
-              <input
-                className={INPUT}
-                value={form.name}
-                onChange={(event) => setForm(field(form, "name", event.target.value))}
-                autoComplete="name"
-              />
-            </label>
-            <div>
-              <span className={LABEL}>{t("seller.account.phone")}</span>
-              <div className="flex gap-2">
-                <input
-                  className={`${INPUT} w-24`}
-                  value={form.countryCode}
-                  onChange={(event) =>
-                    setForm(field(form, "countryCode", event.target.value))
-                  }
-                  inputMode="tel"
-                />
-                <input
-                  className={INPUT}
-                  value={form.phone}
-                  onChange={(event) => setForm(field(form, "phone", event.target.value))}
-                  placeholder="6XXXXXXXX"
-                  inputMode="tel"
-                  autoComplete="tel"
-                />
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t("seller.account.phoneHint")}
-              </p>
-            </div>
-            <label className="block">
-              <span className={LABEL}>{t("seller.account.email")}</span>
-              <input
-                className={`${INPUT} opacity-70`}
-                value={form.storeEmail || onboarding?.user.email || ""}
-                readOnly
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t("seller.account.emailHint")}
-              </p>
-            </label>
-            <label className="block">
-              <span className={LABEL}>{t("seller.account.language")}</span>
-              <select
-                className={INPUT}
-                value={locale}
-                onChange={(event) => changeLocale(event.target.value as Locale)}
-              >
-                <option value="en">{t("common.english")}</option>
-                <option value="fr">{t("common.french")}</option>
-              </select>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t("seller.account.languageHint")}
-              </p>
-            </label>
-          </div>
-        )}
-
-        {step === 2 && (
           <div className={SECTION}>
             <label className="block">
               <span className={LABEL}>{t("seller.store.businessName")}</span>
@@ -629,7 +542,7 @@ export default function SellerOnboardingPage() {
           </div>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <div className={SECTION}>
             <label className="block">
               <span className={LABEL}>{t("seller.payment.beneficiaryName")}</span>
@@ -722,14 +635,14 @@ export default function SellerOnboardingPage() {
           disabled={step === 1 || saving}
           onClick={() => {
             setError(null);
-            setStep((current) => (current === 3 ? 2 : 1));
+            setStep(1);
           }}
           className="rounded-xl px-4 py-2.5 text-sm font-semibold text-muted-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t("common.back")}
         </button>
 
-        {step < 3 ? (
+        {step < 2 ? (
           <button
             type="button"
             disabled={saving}
