@@ -1,4 +1,4 @@
-// AUTO-GENERATED — do not edit by hand.
+// AUTO-GENERATED â€” do not edit by hand.
 // Source: shared/admin-navigation.json
 // Regenerate: node scripts/generate-admin-nav.mjs
 
@@ -33,7 +33,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Shipping details",
         icon: "shipping",
         web: "/seller/shipping",
-        mobile: null,
+        mobile: "sellerShipping",
         roles: ["admin","seller"],
       },
       {
@@ -169,7 +169,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Segments",
         icon: "segments",
         web: "/customers/segments",
-        mobile: null,
+        mobile: "segments",
         roles: ["admin"],
       },
       {
@@ -364,7 +364,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Expenses",
         icon: "payments",
         web: "/payment/expenses",
-        mobile: null,
+        mobile: "expenses",
         roles: ["admin"],
       },
       {
@@ -412,7 +412,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Advertising",
         icon: "ads",
         web: "/marketing/ads",
-        mobile: null,
+        mobile: "advertising",
         roles: ["admin"],
       },
       {
@@ -460,7 +460,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Navigation",
         icon: "menu",
         web: "/channels/store/content/navigation",
-        mobile: null,
+        mobile: "menus",
         roles: ["admin"],
       },
       {
@@ -469,14 +469,6 @@ export const generatedNavSections: GeneratedNavSection[] = [
         icon: "hero",
         web: "/channels/store/content/hero",
         mobile: "cmsHero",
-        roles: ["admin"],
-      },
-      {
-        id: "placements",
-        label: "Placements",
-        icon: "placements",
-        web: "/channels/store/content/placements",
-        mobile: "placements",
         roles: ["admin"],
       },
       {
@@ -508,7 +500,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Meta tags",
         icon: "seo",
         web: "/channels/store/content/meta-tags",
-        mobile: null,
+        mobile: "metaTags",
         roles: ["admin"],
       },
       {
@@ -524,7 +516,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "POS",
         icon: "pos",
         web: "/channels/pos",
-        mobile: null,
+        mobile: "pos",
         roles: ["admin"],
       },
     ],
@@ -540,7 +532,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Audit logs",
         icon: "audit",
         web: "/reports/audit-logs",
-        mobile: null,
+        mobile: "auditLogs",
         roles: ["admin"],
       },
     ],
@@ -564,7 +556,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Secrets",
         icon: "secrets",
         web: "/settings/secrets",
-        mobile: null,
+        mobile: "secrets",
         roles: ["admin"],
       },
       {
@@ -572,7 +564,7 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "Notifications",
         icon: "notifications",
         web: "/settings/notifications",
-        mobile: null,
+        mobile: "notifications",
         roles: ["admin"],
       },
     ],

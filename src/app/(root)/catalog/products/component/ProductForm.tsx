@@ -947,9 +947,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
   sellerReturnPath = "/catalog/products",
 }) => {
   const router = useRouter();
-  const sellerProductPath = (id: string) => sellerReturnPath === "/seller/catalog"
-    ? `/seller/catalog/products/list/${encodeURIComponent(id)}`
-    : `/catalog/products/list/${encodeURIComponent(id)}`;
+  // Admin and seller share one canonical product route; no seller-prefixed
+  // duplicate routes exist anymore.
+  const sellerProductPath = (id: string) =>
+    `/catalog/products/list/${encodeURIComponent(id)}`;
 
   const [productId] = useState<string>(
     () => initialProductId || getOrCreateNewProductDraftKey(),
