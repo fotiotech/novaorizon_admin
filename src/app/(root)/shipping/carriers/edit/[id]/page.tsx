@@ -1,4 +1,4 @@
-// app/sales/carriers/edit/[id]/page.tsx
+// app/shipping/carriers/edit/[id]/page.tsx
 //
 // Server component: the carrier being edited is rendered on the server
 // (BFF -> GET /api/carriers/:id) and handed to the client form.

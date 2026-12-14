@@ -1,4 +1,4 @@
-// app/channels/store/pges/[id]/edit/page.tsx
+// app/channels/store/pages/[id]/edit/page.tsx
 //
 // Server component: the page being edited is rendered on the server
 // (BFF -> GET /api/pages/:id) and handed to the existing client form.
@@ -23,7 +23,7 @@ export default async function EditPagePage({ params }: PageProps) {
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
-    console.error("[pges edit page] failed to load page:", error);
+    console.error("[pages edit page] failed to load page:", error);
   }
 
   if (!page) {

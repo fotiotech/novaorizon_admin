@@ -23,6 +23,36 @@ export interface ShippingApiResult {
   error?: string;
 }
 
+/** Lifecycle values accepted by the Shipping model / backend controller. */
+export const SHIPPING_STATUSES = [
+  "pending",
+  "processing",
+  "assigned",
+  "in_transit",
+  "delivered",
+  "returned",
+  "completed",
+  "cancelled",
+] as const;
+
+export type ShippingStatus = (typeof SHIPPING_STATUSES)[number];
+
+/** Allowed transitions, mirroring `server/controllers/shipping.controller.ts`. */
+export const SHIPPING_STATUS_TRANSITIONS: Record<string, string[]> = {
+  processing: ["assigned", "in_transit", "cancelled", "returned"],
+  pending: ["assigned", "in_transit", "cancelled"],
+  assigned: ["in_transit", "cancelled"],
+  in_transit: ["delivered", "returned"],
+  delivered: ["completed", "returned"],
+  returned: [],
+  completed: [],
+  cancelled: [],
+};
+
+export function nextShippingStatuses(status: string): string[] {
+  return SHIPPING_STATUS_TRANSITIONS[status] ?? [];
+}
+
 /* ------------------------------- CRUD ------------------------------ */
 
 /** POST /api/shipping — admin only. */
@@ -47,9 +77,22 @@ export async function getShippingById(id: string): Promise<any | null> {
   }
 }
 
-/** GET /api/shipping — admin only. */
-export async function getAllShippings(): Promise<any[]> {
-  const res = await api.get<{ data: any[] }>("/shipping");
+/**
+ * GET /api/shipping — admin only.
+ *
+ * The backend returns every shipment ordered by `createdAt` (no query
+ * filters), so callers filter/search client-side; the parameters are kept
+ * here so the call site reads naturally and future server filters work.
+ */
+export async function getAllShippings(
+  options: { status?: string; search?: string } = {},
+): Promise<any[]> {
+  const res = await api.get<{ data: any[] }>("/shipping", {
+    params: {
+      status: options.status || undefined,
+      search: options.search?.trim() || undefined,
+    },
+  });
   return Array.isArray(res.data?.data) ? res.data.data : [];
 }
 
@@ -78,6 +121,15 @@ export async function updateShipping(
     }
     return { success: false, error: toMessage(error) };
   }
+}
+
+/** PATCH /api/shipping/:id — advance the shipment status. */
+export async function updateShippingStatus(
+  id: string,
+  status: ShippingStatus | string,
+  extra: { trackingNumber?: string; carrier?: string } = {},
+): Promise<ShippingApiResult> {
+  return updateShipping(id, { ...extra, status });
 }
 
 /** DELETE /api/shipping/:id — admin only. Null when nothing matched. */

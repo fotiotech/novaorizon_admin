@@ -16,7 +16,7 @@ const sections = [
     icon: <MenuOpen fontSize="small" />,
   },
   {
-    href: "/channels/store/content/hero_content",
+    href: "/channels/store/content/hero",
     label: "Hero Content",
     description:
       "Curate the banners and featured visuals that greet customers on your storefront.",

@@ -1,4 +1,4 @@
-// app/sales/carriers/edit/[id]/_component/EditCarrierClient.tsx
+// app/shipping/carriers/edit/[id]/_component/EditCarrierClient.tsx
 "use client";
 
 import CarrierForm from "@/app/(root)/orders/components/carriers/CarrierForm";

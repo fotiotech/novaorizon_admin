@@ -5,12 +5,8 @@ import React from "react";
 import SectionLayout from "@/components/SectionLayout";
 
 const navItems = [
+  { name: "Content", href: "/channels/store/content" },
   { name: "Pages", href: "/channels/store/pages" },
-  { name: "Posts", href: "/channels/store/posts" },
-  { name: "Media", href: "/channels/store/media" },
-  { name: "Blog", href: "/channels/store/blog" },
-  { name: "Tags", href: "/channels/store/tags" },
-  { name: "FAQs", href: "/channels/store/faqs" },
 ];
 
 export default function StoreLayout({

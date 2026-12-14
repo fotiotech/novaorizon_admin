@@ -174,7 +174,7 @@ const AllOrderPage = () => {
                 </p>
               </div>
 
-              <Link href={`/sales/orders/${order.orderNumber}`}>
+              <Link href={`/orders/orders/${order.orderNumber}`}>
                 View Details
               </Link>
             </div>

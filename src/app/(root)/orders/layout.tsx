@@ -1,10 +1,10 @@
-// app/sales/layout.tsx
+// app/orders/layout.tsx
 import SectionLayout from "@/components/SectionLayout";
 
 const salesLinks = [
-  { name: "Orders", href: "/sales/orders" },
-  { name: "Fulfillment", href: "/sales/fulfillment" },
-  { name: "Refunds", href: "/sales/refunds" },
+  { name: "Orders", href: "/orders/orders" },
+  { name: "Refunds & returns", href: "/orders/refunds" },
+  { name: "Invoices", href: "/orders/invoices" },
 ];
 
 export default function SalesLayout({

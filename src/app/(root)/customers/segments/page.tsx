@@ -15,18 +15,18 @@ import {
 import { ConfirmDialog } from "@/components/ux/ConfirmDialog";
 import { PopoverMenu, type PopoverMenuItem } from "@/components/ux/PopoverMenu";
 import { toast } from "react-hot-toast";
+import {
+  createCustomerGroup,
+  deleteCustomerGroup,
+  listCustomerGroups,
+  updateCustomerGroup,
+  type ApiCustomerGroup,
+} from "@/lib/api/customer-group";
 
 // ------------------------------------------------------------------
-// Types
+// Types (the API wrapper owns the shape; the list only reads these fields)
 // ------------------------------------------------------------------
-interface CustomerGroup {
-  _id: string;
-  name: string;
-  description: string;
-  customers: string[];
-  isActive: boolean;
-  createdAt: string;
-}
+type CustomerGroup = ApiCustomerGroup;
 
 // ------------------------------------------------------------------
 // Shared class tokens
@@ -140,12 +140,11 @@ export default function SegmentationPage() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/customer-groups");
-      if (!response.ok) {
-        throw new Error("Failed to load customer groups");
+      const result = await listCustomerGroups({ limit: 100 });
+      if (!result.success) {
+        throw new Error(result.error || "Failed to load customer groups");
       }
-      const data = await response.json();
-      setGroups(data.groups || []);
+      setGroups(result.groups);
     } catch (err: any) {
       console.error("Error fetching groups:", err);
       setError(err?.message || "Failed to load customer groups");
@@ -175,7 +174,7 @@ export default function SegmentationPage() {
   const handleEdit = (group: CustomerGroup) => {
     setFormData({
       name: group.name,
-      description: group.description,
+      description: group.description ?? "",
       isActive: group.isActive,
     });
     setEditingId(group._id);
@@ -192,19 +191,17 @@ export default function SegmentationPage() {
     );
 
     try {
-      const url = editingId
-        ? `/api/customer-groups/${editingId}`
-        : "/api/customer-groups";
-      const method = editingId ? "PUT" : "POST";
+      const input = {
+        name: formData.name.trim(),
+        description: formData.description.trim() || null,
+        isActive: formData.isActive,
+      };
+      const result = editingId
+        ? await updateCustomerGroup(editingId, input)
+        : await createCustomerGroup(input);
 
-      const response = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to save group");
+      if (!result.success) {
+        throw new Error(result.error || "Failed to save group");
       }
 
       toast.success(editingId ? "Group updated" : "Group created", {
@@ -232,10 +229,10 @@ export default function SegmentationPage() {
     setGroups((prev) => prev.filter((g) => g._id !== deleteTarget._id));
 
     try {
-      const response = await fetch(`/api/customer-groups/${deleteTarget._id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) throw new Error("Failed to delete group");
+      const result = await deleteCustomerGroup(deleteTarget._id);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to delete group");
+      }
 
       toast.success("Group deleted", { id: toastId });
       setDeleteTarget(null);

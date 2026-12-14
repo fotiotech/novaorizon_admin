@@ -488,7 +488,7 @@ function AdminDashboardContent() {
       classes: "bg-accent/10 text-accent-600 dark:text-accent-400",
     },
     {
-      href: "/sales/orders",
+      href: "/orders/orders",
       title: "Manage orders",
       description: "Review and process incoming orders",
       Icon: ShoppingBag,
@@ -558,7 +558,7 @@ function AdminDashboardContent() {
 
           <StatCard
             title="Orders"
-            href="/sales/orders"
+            href="/orders/orders"
             icon={<ShoppingBag sx={{ fontSize: 18 }} />}
             iconClass="bg-secondary/10 text-secondary-600 dark:text-secondary-400"
             primaryValue={(orders?.total ?? 0).toLocaleString()}
@@ -596,7 +596,7 @@ function AdminDashboardContent() {
               </h2>
             </div>
             <Link
-              href="/dashboard/notifications"
+              href="/settings/notifications"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary transition hover:underline"
             >
               View all

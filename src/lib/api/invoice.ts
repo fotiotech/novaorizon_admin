@@ -32,6 +32,8 @@ export interface InvoiceListResult {
   success: boolean;
   invoices?: ApiInvoice[];
   total?: number;
+  page?: number;
+  pages?: number;
   error?: string;
 }
 
@@ -57,6 +59,12 @@ export interface InvoiceDownloadData {
 export interface InvoiceDownloadResult {
   success: boolean;
   data?: InvoiceDownloadData;
+  error?: string;
+}
+
+export interface InvoiceDocumentResult {
+  success: boolean;
+  blob?: Blob;
   error?: string;
 }
 
@@ -145,12 +153,22 @@ export async function findInvoices(
     page?: number;
     limit?: number;
     orderNumber?: string;
+    /** Free-text search; the backend only matches invoice/order numbers. */
+    search?: string;
     status?: string;
     dateFrom?: Date;
     dateTo?: Date;
   } = {},
 ): Promise<InvoiceListResult> {
-  const { page = 1, limit = 10, orderNumber, status, dateFrom, dateTo } = options;
+  const {
+    page = 1,
+    limit = 10,
+    orderNumber,
+    search,
+    status,
+    dateFrom,
+    dateTo,
+  } = options;
 
   try {
     const res = await api.get<{
@@ -160,22 +178,29 @@ export async function findInvoices(
       params: {
         page,
         limit,
-        orderNumber: orderNumber || undefined,
+        orderNumber: orderNumber || search?.trim() || undefined,
         status: status || undefined,
         dateFrom: dateFrom ? dateFrom.toISOString() : undefined,
         dateTo: dateTo ? dateTo.toISOString() : undefined,
       },
     });
 
+    const total = res.data?.data?.total ?? 0;
     return {
       success: true,
       invoices: res.data?.data?.invoices ?? [],
-      total: res.data?.data?.total ?? 0,
+      total,
+      page,
+      pages: Math.ceil(total / limit) || 0,
     };
   } catch (err) {
     return {
       success: false,
       error: errorMessage(err, "Unable to load invoices."),
+      invoices: [],
+      total: 0,
+      page,
+      pages: 0,
     };
   }
 }
@@ -215,6 +240,33 @@ export async function downloadInvoice(
     return {
       success: false,
       error: errorMessage(err, "Unable to download invoice."),
+    };
+  }
+}
+
+/**
+ * GET /api/invoices/:invoiceNumber/document — self-contained printable HTML.
+ * Fetched as a blob so callers can open it in a new tab or save it.
+ */
+export async function getInvoiceDocument(
+  invoiceNumber: string,
+  options: { download?: boolean } = {},
+): Promise<InvoiceDocumentResult> {
+  try {
+    const res = await api.get<Blob>(
+      `/invoices/${encodeURIComponent(invoiceNumber)}/document`,
+      {
+        params: { download: options.download ? 1 : undefined },
+        responseType: "blob",
+        headers: { Accept: "text/html" },
+      },
+    );
+    return { success: true, blob: res.data };
+  } catch (err) {
+    if (isNotFound(err)) return { success: false, error: "Invoice not found." };
+    return {
+      success: false,
+      error: errorMessage(err, "Unable to load invoice document."),
     };
   }
 }

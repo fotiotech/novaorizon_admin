@@ -1,4 +1,4 @@
-// app/sales/carriers/_component/CarriersClient.tsx
+// app/shipping/carriers/_component/CarriersClient.tsx
 "use client";
 
 import { useMemo, useState, memo } from "react";
@@ -80,7 +80,7 @@ const EmptyState = memo(function EmptyState({
           </button>
         ) : (
           <Link
-            href="/sales/carriers/create"
+            href="/shipping/carriers/create"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             <Add fontSize="small" />
@@ -185,13 +185,13 @@ export default function CarriersClient({
       key: "view",
       label: "View orders",
       icon: <Visibility fontSize="small" />,
-      href: `/sales/carriers/${carrier._id}`,
+      href: `/shipping/carriers/${carrier._id}`,
     },
     {
       key: "edit",
       label: "Edit carrier",
       icon: <Edit fontSize="small" />,
-      href: `/sales/carriers/edit/${carrier._id}`,
+      href: `/shipping/carriers/edit/${carrier._id}`,
     },
     {
       key: "delete",
@@ -241,7 +241,7 @@ export default function CarriersClient({
         <div className="flex-1" />
 
         <Link
-          href="/sales/carriers/create"
+          href="/shipping/carriers/create"
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
         >
           <Add fontSize="small" />

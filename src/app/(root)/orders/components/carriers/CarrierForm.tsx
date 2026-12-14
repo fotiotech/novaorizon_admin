@@ -85,7 +85,7 @@ export default function CarrierForm({
         costWeight: parseFloat(formData.costWeight as any),
       };
       await onSubmit(payload);
-      router.push("/sales/fulfillment");
+      router.push("/shipping/carriers");
       router.refresh();
     } catch (error) {
       console.error("Error submitting carrier:", error);

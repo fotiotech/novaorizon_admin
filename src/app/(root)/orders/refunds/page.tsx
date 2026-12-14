@@ -1,4 +1,4 @@
-// app/sales/refunds/page.tsx
+// app/orders/refunds/page.tsx
 "use client";
 
 import { findOrders, resolveReturnRequest } from "@/lib/api/order";
@@ -170,9 +170,33 @@ export default function RefundsPage() {
     setProcessingId(orderNumber);
     const toastId = toast.loading(action === "approve" ? "Approving return…" : action === "verify_return" ? "Recording returned items…" : "Rejecting return…");
     try {
+      let approveOptions: { refundAmount?: number } | undefined;
+      if (action === "approve") {
+        const input = window.prompt(
+          `Refund amount for ${orderNumber} (leave blank to refund the full order total)`,
+          "",
+        );
+        if (input === null) {
+          toast.dismiss(toastId);
+          return;
+        }
+        const trimmed = input.trim();
+        if (trimmed) {
+          const amount = Number(trimmed);
+          if (!Number.isFinite(amount) || amount <= 0) {
+            toast.error(
+              "Enter a valid refund amount, or leave the field blank for the full total.",
+              { id: toastId },
+            );
+            return;
+          }
+          approveOptions = { refundAmount: amount };
+        }
+      }
+
       const result =
         action === "approve"
-          ? await resolveReturnRequest(orderNumber, "approve")
+          ? await resolveReturnRequest(orderNumber, "approve", approveOptions)
           : action === "verify_return"
             ? await resolveReturnRequest(orderNumber, "verify_return")
             : await resolveReturnRequest(orderNumber, "reject", {

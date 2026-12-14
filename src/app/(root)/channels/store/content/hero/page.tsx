@@ -1,4 +1,4 @@
-// app/marketing/content/hero_content/page.tsx
+// app/channels/store/content/hero/page.tsx
 "use client";
 
 import { findHeroContent, deleteHeroContent } from "@/lib/api/hero-content";
@@ -64,7 +64,7 @@ const EmptyState = memo(function EmptyState({
           </button>
         ) : (
           <Link
-            href="/marketing/content/hero_content/new"
+            href="/channels/store/content/hero/new"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             <Add fontSize="small" />

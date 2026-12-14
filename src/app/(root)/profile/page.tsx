@@ -3,6 +3,7 @@
 import { useUserData } from "@/app/context/UserDataContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
+import Link from "next/link";
 import {
   Logout,
   Close,
@@ -10,6 +11,7 @@ import {
   Home,
   CreditCard,
   Refresh,
+  ChevronRight,
 } from "@mui/icons-material";
 
 export default function ProfilePage() {
@@ -155,6 +157,13 @@ export default function ProfilePage() {
               </span>
             )}
           </div>
+          <Link
+            href="/profile/address"
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10"
+          >
+            Manage
+            <ChevronRight fontSize="inherit" />
+          </Link>
           <button
             onClick={refetch}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -215,6 +224,13 @@ export default function ProfilePage() {
               </span>
             )}
           </div>
+          <Link
+            href="/profile/payment"
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10"
+          >
+            Manage
+            <ChevronRight fontSize="inherit" />
+          </Link>
           <button
             onClick={refetch}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"

@@ -296,7 +296,7 @@ export const OrderDetailsContent = memo(function OrderDetailsContent({
 OrderDetailsContent.displayName = "OrderDetailsContent";
 
 /* ------------------------------------------------------------------ */
-/* Standalone page wrapper — used at /sales/orders/[orderNumber]      */
+/* Standalone page wrapper — used at /orders/orders/[orderNumber]      */
 /* ------------------------------------------------------------------ */
 export default function OrderDetailsClient({ order }: OrderDetailsClientProps) {
   const router = useRouter();
@@ -315,7 +315,7 @@ export default function OrderDetailsClient({ order }: OrderDetailsClientProps) {
         order={order}
         actions={
           <Link
-            href="/sales/orders"
+            href="/orders/orders"
             className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted/80"
           >
             <ArrowBack sx={{ fontSize: 16 }} />

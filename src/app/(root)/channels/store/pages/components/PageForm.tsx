@@ -13,7 +13,7 @@ type ActionState = {
 const initialState: ActionState = { errors: {} };
 
 /** List route this form returns to after a successful save. */
-const LIST_PATH = "/channels/store/pges";
+const LIST_PATH = "/channels/store/pages";
 
 interface PageFormProps {
   initialData?: any;

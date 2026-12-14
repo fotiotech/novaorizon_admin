@@ -302,7 +302,7 @@ export default function SalesReportsPage() {
               Orders by status
             </h2>
             <Link
-              href="/sales/orders"
+              href="/orders/orders"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary transition hover:underline"
             >
               View orders
@@ -319,7 +319,7 @@ export default function SalesReportsPage() {
               Recent orders
             </h2>
             <Link
-              href="/sales/orders"
+              href="/orders/orders"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary transition hover:underline"
             >
               View all
@@ -341,7 +341,7 @@ export default function SalesReportsPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/sales/orders/${order.orderNumber}`}
+                        href={`/orders/orders/${order.orderNumber}`}
                         className="block truncate text-sm font-medium text-foreground transition hover:text-primary"
                       >
                         #{order.orderNumber}

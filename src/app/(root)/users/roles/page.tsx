@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, memo } from "react";
+import Link from "next/link";
 import {
   Search,
   SearchOff,
@@ -440,21 +441,31 @@ export default function PermissionRolePage() {
         size="md"
       >
         {editTarget && (
-          <UserRolePermissionsForm
-            userId={editTarget._id}
-            initialUser={{
-              _id: editTarget._id,
-              name: displayName(editTarget),
-              email: editTarget.email ?? "",
-              role: editTarget.role ?? "customer",
-              permissions: editTarget.permissions ?? [],
-            }}
-            onSuccess={() => {
-              setEditTarget(null);
-              void load();
-            }}
-            onCancel={() => setEditTarget(null)}
-          />
+          <>
+            <div className="mb-3 flex justify-end">
+              <Link
+                href={`/users/roles/${editTarget._id}/edit`}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Open full page
+              </Link>
+            </div>
+            <UserRolePermissionsForm
+              userId={editTarget._id}
+              initialUser={{
+                _id: editTarget._id,
+                name: displayName(editTarget),
+                email: editTarget.email ?? "",
+                role: editTarget.role ?? "customer",
+                permissions: editTarget.permissions ?? [],
+              }}
+              onSuccess={() => {
+                setEditTarget(null);
+                void load();
+              }}
+              onCancel={() => setEditTarget(null)}
+            />
+          </>
         )}
       </Modal>
     </div>

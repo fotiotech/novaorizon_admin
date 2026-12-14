@@ -1,4 +1,4 @@
-// app/sales/carriers/page.tsx
+// app/shipping/carriers/page.tsx
 //
 // Server component: the initial carrier list is rendered on the server (BFF →
 // GET /api/carriers) and handed to the client component for interaction.

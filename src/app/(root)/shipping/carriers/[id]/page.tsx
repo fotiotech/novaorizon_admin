@@ -163,7 +163,7 @@ export default function CarrierDetailPage() {
       {/* Header with back button */}
       <div className="flex items-center gap-4">
         <Link
-          href="/sales/fulfillment"
+          href="/shipping/carriers"
           className="text-primary hover:text-primary/80"
         >
           ← Back to Carriers
@@ -280,7 +280,7 @@ export default function CarrierDetailPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap space-x-2">
                       <Link
-                        href={`/sales/orders/${order.orderNumber}`}
+                        href={`/orders/orders/${order.orderNumber}`}
                         className="text-primary hover:text-primary/80 transition-colors text-sm"
                       >
                         View

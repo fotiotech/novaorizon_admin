@@ -1,75 +1,62 @@
 // components/admin/menu-config.tsx
-// Single source of truth for admin navigation.
-// Layouts no longer declare their own link lists — everything lives here.
 //
-// Sections map 1:1 to the 15 core admin-panel modules:
+// The navigation TREE is generated from the single source of truth at
+// `shared/admin-navigation.json` (see `scripts/generate-admin-nav.mjs`).
+// This file only maps the generated data to React icons, applies the
+// MenuLink/MenuSection shapes used by the sidebar, and exposes the
+// lookup helpers (search index, active link, nav context).
 //
-//   1. Dashboard      — KPIs, live view, analytics overview
-//   2. Users & Access — admin users, roles, permissions, security
-//   3. Customers      — customer profiles, segments, CRM, chat
-//   4. Catalog        — products, categories, brands, attributes
-//   5. Inventory      — stock, warehouses, suppliers, POs
-//   6. Orders         — orders, drafts, fulfillment, invoices
-//   7. Payments       — transactions, gateways, refunds, payouts
-//   8. Shipping       — carriers, zones, labels, tracking
-//   9. Marketing      — ads, promotions, coupons, email/SMS, affiliates
-//  10. Channels       — storefront CMS + POS
-//  11. Support        — returns/RMA, tickets, chat, help center
-//  12. Localization   — taxes, currencies, languages, regions
-//  13. Integrations   — API, webhooks, apps, automation, import/export
-//  14. Reports        — reports, audit logs, compliance, backups
-//  15. Settings       — global config, feature flags
+// Do NOT add links here — edit shared/admin-navigation.json and run:
+//   node scripts/generate-admin-nav.mjs
+//
+// Drill-down convention: links may nest arbitrarily deep via `children`.
+// The sidebar row for a parent opens its sub-tree (it does not navigate),
+// so any parent whose own landing page must remain reachable repeats
+// itself as the FIRST entry of its own `children`.
 
 import React from "react";
 import {
+  AccountBalance,
+  Analytics as AnalyticsIcon,
   Assignment,
-  BarChart,
+  Campaign,
   Category,
   Chat,
   Code,
+  CreditCard,
+  Dashboard as DashboardIcon,
+  Description,
   Discount,
   Email,
-  GetAppRounded,
+  GroupWork,
+  Image as ImageIcon,
   Inventory,
   Inventory2,
   LocalShipping,
-  Person2,
-  Replay,
-  ShoppingBag,
-  Tag,
-  Segment,
-  Campaign,
-  Assessment,
-  Tune,
-  Payment,
-  AccountBalance,
-  Public,
-  Description,
-  EditNote,
-  Article,
-  Image as ImageIcon,
-  Help,
-  Widgets,
-  GroupWork,
-  Straighten,
   Menu as MenuIcon,
   MenuOpen,
-  Search,
-  Shield,
-  Dashboard as DashboardIcon,
+  Notifications,
+  Payment,
   People,
-  VpnKey,
-  Receipt,
-  CreditCard,
-  Language,
-  Extension,
-  Settings as SettingsIcon,
-  Analytics as AnalyticsIcon,
-  Api,
-  FactCheck,
+  Person2,
   PointOfSale,
+  Replay,
+  Search,
+  Segment,
+  Settings as SettingsIcon,
+  Shield,
+  ShoppingBag,
   Storefront,
+  Straighten,
+  Tag,
+  VpnKey,
+  Widgets,
 } from "@mui/icons-material";
+import {
+  generatedNavSections,
+  type GeneratedNavLink,
+  type GeneratedNavSection,
+} from "./menu-config.generated";
 
 export interface MenuLink {
   name: string;
@@ -93,430 +80,93 @@ export interface MenuSection {
   roles?: Array<"admin" | "seller" | "customer" | "support">;
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Drill-down convention:
-//
-// Links may nest arbitrarily deep via `children`. The sidebar row for
-// a parent opens its sub-tree (it does not navigate), so any parent
-// whose own landing page must remain reachable repeats itself as the
-// FIRST entry of its own `children` (same name + href). Navigation and
-// Attributes do this; Store / Content don't need to because their
-// landing pages are only opened from their parents.
-//
-// Every helper below recurses the full tree:
-//   • allLinks       → flat search index, breadcrumb-labelled
-//   • flatIndex      → deepest-href-first lookup for the top bar
-//   • findNavContext → siblings at the same level, any depth
-// ─────────────────────────────────────────────────────────────────────
+const iconMap: Record<string, React.ReactNode> = {
+  storefront: <Storefront />,
+  shipping: <LocalShipping />,
+  placements: <MenuOpen />,
+  payouts: <AccountBalance />,
+  dashboard: <DashboardIcon />,
+  live: <AnalyticsIcon />,
+  sales: <AnalyticsIcon />,
+  customers: <Person2 />,
+  inventory: <Inventory />,
+  users: <People />,
+  shield: <Shield />,
+  sellers: <ShoppingBag />,
+  requests: <ShoppingBag />,
+  segments: <Segment />,
+  messages: <Email />,
+  chat: <Chat />,
+  review: <Assignment />,
+  box: <Inventory2 />,
+  products: <Inventory2 />,
+  categories: <Category />,
+  property: <Widgets />,
+  brands: <Tag />,
+  attributes: <Assignment />,
+  sets: <Widgets />,
+  groups: <GroupWork />,
+  units: <Straighten />,
+  collections: <ImageIcon />,
+  stock: <Inventory />,
+  orders: <ShoppingBag />,
+  refunds: <Replay />,
+  invoices: <Description />,
+  payments: <Payment />,
+  finances: <AccountBalance />,
+  gateways: <CreditCard />,
+  carriers: <LocalShipping />,
+  shipments: <LocalShipping />,
+  campaigns: <Campaign />,
+  ads: <Discount />,
+  promotions: <Discount />,
+  email: <Email />,
+  content: <Code />,
+  menu: <MenuIcon />,
+  hero: <ImageIcon />,
+  tiles: <MenuIcon />,
+  badges: <ImageIcon />,
+  seo: <Search />,
+  pages: <Description />,
+  pos: <PointOfSale />,
+  settings: <SettingsIcon />,
+  secrets: <VpnKey />,
+  notifications: <Notifications />,
+};
+
+type Role = NonNullable<MenuLink["roles"]>[number];
+
+function mapRoles(roles?: string[]): MenuLink["roles"] {
+  if (!roles?.length) return undefined;
+  return roles as Role[];
+}
+
+function toMenuLink(link: GeneratedNavLink): MenuLink {
+  return {
+    name: link.label,
+    href: link.web ?? `#${link.id}`,
+    icon: iconMap[link.icon],
+    roles: mapRoles(link.roles),
+    showUnreadCount: link.badge === "unread" || undefined,
+    showContactCount: link.badge === "contact" || undefined,
+    showOrderCount: link.badge === "orders" || undefined,
+    children: link.children?.length ? link.children.map(toMenuLink) : undefined,
+  };
+}
+
+function toMenuSection(section: GeneratedNavSection): Omit<MenuSection, "slug"> {
+  return {
+    title: section.title,
+    roles: mapRoles(section.roles),
+    links: section.links.map(toMenuLink),
+  };
+}
 
 // ─────────────────────────────────────────────────────────────────────
-// Navigation sub-tree — Channels → Store → Content → Navigation.
+// Full menu — one section per module (generated from the shared manifest).
 // ─────────────────────────────────────────────────────────────────────
-export const navigationLinks: MenuLink[] = [
-  {
-    name: "Navigation",
-    href: "/channels/store/content/navigation",
-    icon: <MenuIcon />,
-  },
-  {
-    name: "Menus",
-    href: "/channels/store/content/navigation/menus",
-    icon: <MenuOpen />,
-  },
-];
-
-// ─────────────────────────────────────────────────────────────────────
-// Attributes sub-tree — Catalog → Attributes.
-// ─────────────────────────────────────────────────────────────────────
-export const attributeLinks: MenuLink[] = [
-  { name: "Attributes", href: "/catalog/attributes", icon: <Assignment /> },
-  { name: "Sets", href: "/catalog/attributes/sets", icon: <Widgets /> },
-  { name: "Groups", href: "/catalog/attributes/groups", icon: <GroupWork /> },
-  { name: "Units", href: "/catalog/attributes/units", icon: <Straighten /> },
-];
-
-export const categoryLinks: MenuLink[] = [
-  { name: "Categories", href: "/catalog/categories", icon: <Category /> },
-  {
-    name: "Property",
-    href: "/catalog/categories/property",
-    icon: <Widgets />,
-  },
-];
-
-// ─────────────────────────────────────────────────────────────────────
-// Full menu — one section per module.
-// ─────────────────────────────────────────────────────────────────────
-export const rawMenuConfig: Array<Omit<MenuSection, "slug">> = [
-  {
-    title: "Store",
-    roles: ["admin", "seller", "customer"],
-    links: [
-      { name: "Shipping details", href: "/seller/shipping", icon: <LocalShipping />, roles: ["admin", "seller"] },
-      { name: "Store placements", href: "/channels/store/content/placements", icon: <Storefront />, roles: ["admin", "seller"] },
-      { name: "Payout settings", href: "/seller/payments", icon: <AccountBalance />, roles: ["admin", "seller"] },
-      { name: "Set up a store", href: "/seller/apply", icon: <ShoppingBag />, roles: ["admin", "seller", "customer"] },
-    ],
-  },
-  // ── 1. Dashboard & Analytics ──────────────────────────────────────
-  {
-    title: "Dashboard",
-    roles: ["admin", "seller"],
-    links: [
-      {
-        name: "Overview",
-        href: "/dashboard/overview",
-        icon: <DashboardIcon />,
-        roles: ["admin", "seller"],
-      },
-      { name: "Live", href: "/dashboard/live", icon: <AnalyticsIcon />, roles: ["admin"] },
-      {
-        name: "Sales Analytics",
-        href: "/dashboard/sales",
-        icon: <Assessment />,
-        roles: ["admin"],
-      },
-      {
-        name: "Customer Analytics",
-        href: "/dashboard/customers",
-        icon: <BarChart />,
-        roles: ["admin"],
-      },
-      {
-        name: "Inventory Analytics",
-        href: "/dashboard/inventory",
-        icon: <Inventory />,
-        roles: ["admin"],
-      },
-    ],
-  },
-
-  // ── 2. User, Role & Access Management ─────────────────────────────
-  {
-    title: "Users & Access",
-    links: [
-      { name: "Users", href: "/users/users", icon: <People /> },
-      { name: "Roles", href: "/users/roles", icon: <Shield /> },
-      { name: "Permissions", href: "/users/permissions", icon: <VpnKey /> },
-      { name: "Teams", href: "/users/teams", icon: <GroupWork /> },
-        { name: "Seller stores", href: "/sellers/stores", icon: <ShoppingBag /> },
-        { name: "Brand requests", href: "/sellers/requests", icon: <ShoppingBag /> },
-      { name: "Security", href: "/users/security", icon: <Shield /> },
-    ],
-  },
-
-  // ── 3. Customer & CRM ─────────────────────────────────────────────
-  {
-    title: "Customers",
-    links: [
-      { name: "Customers", href: "/customers/customers", icon: <Person2 /> },
-      { name: "Segments", href: "/customers/segments", icon: <Segment /> },
-      {
-        name: "Messages",
-        href: "/customers/messages",
-        icon: <Email />,
-        showContactCount: true,
-      },
-      {
-        name: "Chat",
-        href: "/customers/chat",
-        icon: <Chat />,
-        showUnreadCount: true,
-      },
-      { name: "Reviews", href: "/customers/reviews", icon: <Assignment /> },
-    ],
-  },
-
-  // ── 4. Catalog & Product Management ───────────────────────────────
-  {
-    title: "Catalog",
-    roles: ["admin", "seller"],
-    links: [
-      { name: "Products", href: "/catalog/products", icon: <Inventory2 />, roles: ["admin", "seller"] },
-      { name: "Product review", href: "/catalog/products/review", icon: <EditNote />, roles: ["admin"] },
-      {
-        name: "Categories",
-        href: "/catalog/categories",
-        icon: <Category />,
-        roles: ["admin"],
-        children: categoryLinks,
-      },
-      { name: "Brands", href: "/catalog/brands", icon: <Tag />, roles: ["admin"] },
-      {
-        name: "Attributes",
-        href: "/catalog/attributes",
-        icon: <Assignment />,
-        roles: ["admin"],
-        children: attributeLinks,
-      },
-      {
-        name: "Collections",
-        href: "/catalog/collections",
-        icon: <ImageIcon />,
-        roles: ["admin", "seller"],
-      },
-    ],
-  },
-
-  // ── 5. Inventory & Warehouse ──────────────────────────────────────
-  {
-    title: "Inventory",
-    links: [
-      { name: "Stock", href: "/inventory/stock", icon: <Inventory /> },
-      { name: "Locations", href: "/inventory/locations", icon: <Inventory2 /> },
-      {
-        name: "Purchase Orders",
-        href: "/inventory/purchase-orders",
-        icon: <Receipt />,
-      },
-      {
-        name: "Suppliers",
-        href: "/inventory/suppliers",
-        icon: <LocalShipping />,
-      },
-      { name: "Adjustments", href: "/inventory/adjustments", icon: <Tune /> },
-      { name: "Transfers", href: "/inventory/transfers", icon: <Replay /> },
-    ],
-  },
-
-  // ── 6. Orders & Fulfillment ───────────────────────────────────────
-  {
-    title: "Orders",
-    roles: ["admin", "seller"],
-    links: [
-      {
-        name: "Orders",
-        href: "/orders/orders",
-        icon: <ShoppingBag />,
-        showOrderCount: true,
-        roles: ["admin", "seller"],
-      },
-      { name: "Drafts", href: "/orders/drafts", icon: <Description />, roles: ["admin"] },
-      {
-        name: "Fulfillment",
-        href: "/orders/fulfillment",
-        icon: <LocalShipping />,
-        roles: ["admin"],
-      },
-      { name: "Invoices", href: "/orders/invoices", icon: <Receipt />, roles: ["admin"] },
-    ],
-  },
-
-  // ── 7. Payments & Transactions ────────────────────────────────────
-  {
-    title: "Payments",
-    links: [
-      {
-        name: "Transactions",
-        href: "/payments/transactions",
-        icon: <Payment />,
-      },
-      { name: "Gateways", href: "/payments/gateways", icon: <CreditCard /> },
-      { name: "Refunds", href: "/payments/refunds", icon: <Replay /> },
-      { name: "Disputes", href: "/payments/disputes", icon: <Assignment /> },
-      { name: "Payouts", href: "/payments/payouts", icon: <AccountBalance /> },
-    ],
-  },
-
-  // ── 8. Shipping & Logistics ───────────────────────────────────────
-  {
-    title: "Shipping",
-    links: [
-      {
-        name: "Shipments",
-        href: "/shipping/shipments",
-        icon: <LocalShipping />,
-      },
-      { name: "Carriers", href: "/shipping/carriers", icon: <LocalShipping /> },
-      { name: "Zones & Rates", href: "/shipping/zones", icon: <Public /> },
-      { name: "Labels", href: "/shipping/labels", icon: <Description /> },
-      { name: "Tracking", href: "/shipping/tracking", icon: <Search /> },
-    ],
-  },
-
-  // ── 9. Promotions & Marketing ─────────────────────────────────────
-  {
-    title: "Marketing",
-    roles: ["admin", "seller"],
-    links: [
-      {
-        name: "Advertising",
-        href: "/marketing/ads",
-        icon: <Discount />,
-        roles: ["admin"],
-        children: [
-          { name: "Advertising", href: "/marketing/ads", icon: <Discount /> },
-          {
-            name: "Settings",
-            href: "/marketing/ads/settings",
-            icon: <Discount />,
-          },
-        ],
-      },
-      {
-        name: "Promotions",
-        href: "/marketing/promotions",
-        icon: <Discount />,
-        roles: ["admin", "seller"],
-      },
-      {
-        name: "Email/SMS/Push",
-        href: "/marketing/email_sms",
-        icon: <Email />,
-        roles: ["admin"],
-      },
-      { name: "Affiliates", href: "/marketing/affiliate", icon: <Code />, roles: ["admin"] },
-      { name: "Campaigns", href: "/marketing/campaigns", icon: <Campaign />, roles: ["admin"] },
-    ],
-  },
-
-  // ── 10. Channels & Storefront CMS ─────────────────────────────────
-  {
-    title: "Channels",
-    links: [
-      {
-        name: "Store",
-        href: "/channels/store",
-        icon: <ImageIcon />,
-        children: [
-          {
-            name: "Content",
-            href: "/channels/store/content",
-            icon: <Code />,
-            children: [
-              {
-                name: "Navigation",
-                href: "/channels/store/content/navigation",
-                icon: <MenuIcon />,
-                children: navigationLinks,
-              },
-
-              {
-                name: "Hero Content",
-                href: "/channels/store/content/hero",
-                icon: <ImageIcon />,
-              },
-              {
-                name: "Placements",
-                href: "/channels/store/content/placements",
-                icon: <MenuIcon />,
-              },
-              {
-                name: "Tiles",
-                href: "/channels/store/content/tiles",
-                icon: <MenuIcon />,
-              },
-              {
-                name: "Trust Badges",
-                href: "/channels/store/content/trust_badge",
-                icon: <ImageIcon />,
-              },
-              {
-                name: "SEO Settings",
-                href: "/channels/store/content/seo",
-                icon: <Search />,
-              },
-            ],
-          },
-          {
-            name: "Pages",
-            href: "/channels/store/pages",
-            icon: <Description />,
-          },
-          { name: "Posts", href: "/channels/store/posts", icon: <Article /> },
-          { name: "Blog", href: "/channels/store/blog", icon: <Article /> },
-          { name: "Media", href: "/channels/store/media", icon: <ImageIcon /> },
-          { name: "Tags", href: "/channels/store/tags", icon: <Tag /> },
-          { name: "FAQs", href: "/channels/store/faqs", icon: <Help /> },
-        ],
-      },
-      { name: "POS", href: "/channels/pos", icon: <PointOfSale /> },
-    ],
-  },
-
-  // ── 11. Returns, Refunds & Customer Service ───────────────────────
-  {
-    title: "Support",
-    links: [
-      { name: "Returns", href: "/support/returns", icon: <Replay /> },
-      { name: "Tickets", href: "/support/tickets", icon: <Assignment /> },
-      { name: "Chat", href: "/support/chat", icon: <Chat /> },
-      { name: "Help Center", href: "/support/help", icon: <Help /> },
-      { name: "Disputes", href: "/support/disputes", icon: <Shield /> },
-    ],
-  },
-
-  // ── 12. Taxes, Currencies & Localization ──────────────────────────
-  {
-    title: "Localization",
-    links: [
-      { name: "Taxes", href: "/localization/taxes", icon: <AccountBalance /> },
-      {
-        name: "Currencies",
-        href: "/localization/currencies",
-        icon: <Payment />,
-      },
-      {
-        name: "Languages",
-        href: "/localization/languages",
-        icon: <Language />,
-      },
-      { name: "Regions", href: "/localization/regions", icon: <Public /> },
-    ],
-  },
-
-  // ── 13. Integrations, API & Automation ────────────────────────────
-  {
-    title: "Integrations",
-    links: [
-      { name: "API Keys", href: "/integrations/api", icon: <Api /> },
-      { name: "Webhooks", href: "/integrations/webhooks", icon: <Extension /> },
-      { name: "Apps", href: "/integrations/apps", icon: <Extension /> },
-      { name: "Automation", href: "/integrations/automation", icon: <Tune /> },
-      {
-        name: "Import / Export",
-        href: "/integrations/import-export",
-        icon: <GetAppRounded />,
-      },
-    ],
-  },
-
-  // ── 14. Reports, Compliance & Security ────────────────────────────
-  {
-    title: "Reports",
-    links: [
-      { name: "Reports", href: "/reports", icon: <Assessment /> },
-      {
-        name: "Audit Logs",
-        href: "/reports/audit-logs",
-        icon: <FactCheck />,
-      },
-      { name: "Compliance", href: "/reports/compliance", icon: <Shield /> },
-      { name: "Backups", href: "/reports/backups", icon: <Inventory2 /> },
-    ],
-  },
-
-  // ── 15. Settings & Configuration ──────────────────────────────────
-  {
-    title: "Settings",
-    links: [
-      { name: "General", href: "/settings/general", icon: <SettingsIcon /> },
-      { name: "Secrets", href: "/settings/secrets", icon: <SettingsIcon /> },
-      { name: "Store", href: "/settings/store", icon: <Campaign /> },
-      { name: "Checkout", href: "/settings/checkout", icon: <Payment /> },
-      {
-        name: "Notifications",
-        href: "/settings/notifications",
-        icon: <Email />,
-      },
-      {
-        name: "Feature Flags",
-        href: "/settings/feature-flags",
-        icon: <Tune />,
-      },
-    ],
-  },
-];
+export const rawMenuConfig: Array<Omit<MenuSection, "slug">> =
+  generatedNavSections.map(toMenuSection);
 
 const slugify = (title: string) =>
   title
@@ -552,7 +202,7 @@ export interface ActiveLinkInfo {
   href: string;
   /** The link's icon, when present. */
   icon?: React.ReactNode;
-  /** Immediate parent name, when this link is nested. */
+  /** Immediate parent name, when nested. */
   parentName?: string;
   /** Immediate parent href — used to locate the sibling set. */
   parentHref?: string;
@@ -701,3 +351,7 @@ export function findNavContext(pathname: string | null): NavContext | null {
   }));
   return { current, siblings };
 }
+
+// Keep the React import from being tree-shaken in a surprising way when the
+// icon map is the only consumer (some Next builds warn otherwise).
+export const _React = React;

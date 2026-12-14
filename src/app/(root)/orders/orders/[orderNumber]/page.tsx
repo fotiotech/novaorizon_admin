@@ -1,4 +1,4 @@
-// app/sales/orders/[orderNumber]/page.tsx
+// app/orders/orders/[orderNumber]/page.tsx
 
 import { apiData } from "@/lib/server-api";
 import { notFound } from "next/navigation";

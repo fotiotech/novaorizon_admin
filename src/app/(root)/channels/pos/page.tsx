@@ -130,6 +130,31 @@ export default function Pos() {
 
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
 
+  // Customer + payment details for the current sale (walk-in friendly).
+  const [walkInName, setWalkInName] = useState("");
+  const [walkInEmail, setWalkInEmail] = useState("");
+  const [walkInPhone, setWalkInPhone] = useState("");
+  const [posPaymentMethod, setPosPaymentMethod] = useState<"cash" | "mobile_money">(
+    "cash",
+  );
+  const [receipt, setReceipt] = useState<{
+    orderNumber: string;
+    createdAt: string;
+    items: Array<{ name: string; quantity: number; price: number }>;
+    subtotal: number;
+    tax: number;
+    discount: number;
+    total: number;
+    customerName: string;
+    paymentMethod: string;
+  } | null>(null);
+
+  const money = useCallback(
+    (value: unknown) =>
+      `${Number(value ?? 0).toLocaleString("en-US")} F`,
+    [],
+  );
+
   const {
     items,
     subtotal,
@@ -283,13 +308,44 @@ export default function Pos() {
         ? { userId: session.user.id }
         : { sessionId };
 
+      const nameParts = walkInName.trim().split(/\s+/).filter(Boolean);
+      const firstName = nameParts[0] || "Walk-in";
+      const lastName = nameParts.slice(1).join(" ") || "Customer";
+      const paymentLabel =
+        posPaymentMethod === "cash"
+          ? "Cash"
+          : "Mobile money (recorded offline)";
+
+      // Capture the printable snapshot before the cart is cleared.
+      const snapshot = {
+        createdAt: new Date().toISOString(),
+        items: items.map((item: any) => ({
+          name: String(item.name ?? "Product"),
+          quantity: Number(item.quantity ?? 0),
+          price: Number(item.price ?? 0),
+        })),
+        subtotal: Number(subtotal ?? 0),
+        tax: Number(tax ?? 0),
+        discount: Number(discount ?? 0),
+        total: Number(cartTotal ?? 0),
+        customerName:
+          walkInName.trim() ||
+          session?.user?.name ||
+          "Walk-in customer",
+        paymentMethod: paymentLabel,
+      };
+
       const result = await completePOSOrder(identifier, {
-        email: session?.user?.email || "pos@local",
-        firstName: session?.user?.name?.split(" ")[0] || "POS",
-        lastName:
-          session?.user?.name?.split(" ").slice(1).join(" ") || "Customer",
-        paymentMethod: "cash",
-        notes: "POS checkout",
+        email:
+          walkInEmail.trim() ||
+          `pos+${Date.now()}@novaorizon.local`,
+        firstName,
+        lastName,
+        phone: walkInPhone.trim() || undefined,
+        paymentMethod: posPaymentMethod,
+        notes: `POS checkout · ${paymentLabel}${
+          walkInPhone.trim() ? ` · ${walkInPhone.trim()}` : ""
+        }`,
       });
 
       if (!result?.success) {
@@ -299,13 +355,75 @@ export default function Pos() {
         return;
       }
 
+      const order: any = (result as any).order;
       await clear();
+      setWalkInName("");
+      setWalkInEmail("");
+      setWalkInPhone("");
+      setPosPaymentMethod("cash");
+      setReceipt({
+        ...snapshot,
+        orderNumber: String(order?.orderNumber ?? "POS"),
+      });
       toast.success("Sale completed and inventory updated.", { id: toastId });
       void fetchProducts();
     } catch (err: any) {
       toast.error(err?.message || "Unable to complete sale.", { id: toastId });
     }
-  }, [session, sessionId, clear, fetchProducts]);
+  }, [
+    session,
+    sessionId,
+    clear,
+    fetchProducts,
+    items,
+    subtotal,
+    tax,
+    discount,
+    cartTotal,
+    walkInName,
+    walkInEmail,
+    walkInPhone,
+    posPaymentMethod,
+  ]);
+
+  const printReceipt = useCallback(() => {
+    if (!receipt) return;
+    const win = window.open("", "_blank", "width=420,height=700");
+    if (!win) {
+      toast.error("Allow pop-ups to print the receipt.");
+      return;
+    }
+    const rows = receipt.items
+      .map(
+        (item) =>
+          `<tr><td>${item.quantity} × ${item.name}</td><td style="text-align:right">${money(
+            item.price * item.quantity,
+          )}</td></tr>`,
+      )
+      .join("");
+    win.document.write(`<!doctype html><html><head><title>Receipt ${receipt.orderNumber}</title></head>
+<body style="font-family:ui-monospace,monospace;padding:16px;color:#111">
+<h2 style="margin:0 0 4px">NOVAORIZON</h2>
+<p style="margin:0;font-size:12px">Receipt ${receipt.orderNumber}</p>
+<p style="margin:0 0 12px;font-size:12px">${new Date(receipt.createdAt).toLocaleString()}</p>
+<hr/>
+<table style="width:100%;font-size:12px">${rows}</table>
+<hr/>
+<table style="width:100%;font-size:12px">
+<tr><td>Subtotal</td><td style="text-align:right">${money(receipt.subtotal)}</td></tr>
+<tr><td>Tax</td><td style="text-align:right">${money(receipt.tax)}</td></tr>
+<tr><td>Discount</td><td style="text-align:right">-${money(receipt.discount)}</td></tr>
+<tr><td><strong>Total</strong></td><td style="text-align:right"><strong>${money(receipt.total)}</strong></td></tr>
+</table>
+<hr/>
+<p style="font-size:12px;margin:0">Customer: ${receipt.customerName}</p>
+<p style="font-size:12px;margin:0">Payment: ${receipt.paymentMethod}</p>
+<p style="font-size:11px;margin-top:16px;text-align:center">Thank you for your purchase.</p>
+</body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 200);
+  }, [receipt, money]);
 
   const handleClearCart = useCallback(async () => {
     if (items.length === 0) return;
@@ -548,35 +666,77 @@ export default function Pos() {
           )}
         </div>
 
-        {/* Totals + checkout */}
+        {/* Totals + customer + checkout */}
         {items.length > 0 && (
           <div className="border-t border-border p-3">
+            <div className="mb-3 space-y-2 rounded-lg border border-border bg-background p-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Customer
+              </p>
+              <input
+                type="text"
+                value={walkInName}
+                onChange={(event) => setWalkInName(event.target.value)}
+                placeholder="Walk-in customer name (optional)"
+                className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="email"
+                  value={walkInEmail}
+                  onChange={(event) => setWalkInEmail(event.target.value)}
+                  placeholder="Email (optional)"
+                  className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none"
+                />
+                <input
+                  type="tel"
+                  value={walkInPhone}
+                  onChange={(event) => setWalkInPhone(event.target.value)}
+                  placeholder="Phone (optional)"
+                  className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none"
+                />
+              </div>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Payment method
+                <select
+                  value={posPaymentMethod}
+                  onChange={(event) =>
+                    setPosPaymentMethod(
+                      event.target.value as "cash" | "mobile_money",
+                    )
+                  }
+                  className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="mobile_money">
+                    Mobile money (recorded offline)
+                  </option>
+                </select>
+              </label>
+            </div>
+
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-muted-foreground">
                 <span>Subtotal</span>
                 <span className="tabular-nums text-foreground">
-                  ${Number(subtotal || 0).toFixed(2)}
+                  {money(subtotal)}
                 </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>Tax (est.)</span>
                 <span className="tabular-nums text-foreground">
-                  ${Number(tax || 0).toFixed(2)}
+                  {money(tax)}
                 </span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                   <span>Discount</span>
-                  <span className="tabular-nums">
-                    -${Number(discount || 0).toFixed(2)}
-                  </span>
+                  <span className="tabular-nums">-{money(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-border pt-2 text-base font-semibold text-foreground">
                 <span>Total</span>
-                <span className="tabular-nums">
-                  ${Number(cartTotal || 0).toFixed(2)}
-                </span>
+                <span className="tabular-nums">{money(cartTotal)}</span>
               </div>
             </div>
 
@@ -591,6 +751,75 @@ export default function Pos() {
           </div>
         )}
       </div>
+
+      {/* Receipt */}
+      {receipt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sale receipt"
+        >
+          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground">
+                  Sale completed
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {receipt.orderNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rounded-md p-1.5 hover:bg-muted"
+                onClick={() => setReceipt(null)}
+                aria-label="Close receipt"
+              >
+                <Close className="h-5 w-5" />
+              </button>
+            </div>
+            <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-2 text-xs">
+              {receipt.items.map((item, index) => (
+                <li
+                  key={`${item.name}-${index}`}
+                  className="flex justify-between gap-2"
+                >
+                  <span className="text-foreground">
+                    {item.quantity} × {item.name}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {money(item.price * item.quantity)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex justify-between text-sm font-semibold text-foreground">
+              <span>Total</span>
+              <span className="tabular-nums">{money(receipt.total)}</span>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {receipt.customerName} · {receipt.paymentMethod}
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                onClick={printReceipt}
+              >
+                Print receipt
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+                onClick={() => setReceipt(null)}
+              >
+                New sale
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Clear-cart confirmation */}
       <ConfirmDialog

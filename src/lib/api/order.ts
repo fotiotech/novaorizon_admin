@@ -222,6 +222,8 @@ export async function completePOSOrder(
     email?: string;
     firstName?: string;
     lastName?: string;
+    /** Walk-in customer phone (stored on orders as `customerPhone`). */
+    phone?: string;
     paymentMethod?: string;
     notes?: string;
     country?: string;
@@ -343,6 +345,48 @@ export async function deleteOrder(
       console.error("Error deleting order:", errorMessage(err, "Request failed"));
     }
     return null;
+  }
+}
+
+/* --------------------------- shipments ----------------------------- */
+
+export interface OrderShipmentInput {
+  carrier?: string;
+  carrierId?: string;
+  trackingNumber?: string;
+  shippingMethod?: "standard" | "express" | "overnight";
+}
+
+export interface OrderShipmentResult {
+  success: boolean;
+  shipment?: any;
+  error?: string;
+}
+
+/**
+ * POST /api/orders/:orderNumber/shipment — create/update the order shipment,
+ * generate a tracking number when absent and mark the order shipped.
+ */
+export async function createOrderShipment(
+  orderNumber: string,
+  input: OrderShipmentInput = {},
+): Promise<OrderShipmentResult> {
+  if (!orderNumber) {
+    return { success: false, error: "Order number is required." };
+  }
+
+  try {
+    const res = await api.post<{ success: boolean; data: any }>(
+      `/orders/${encodeURIComponent(orderNumber)}/shipment`,
+      input,
+    );
+    return { success: true, shipment: res.data.data };
+  } catch (err) {
+    if (isNotFound(err)) return { success: false, error: "Order not found." };
+    return {
+      success: false,
+      error: errorMessage(err, "Unable to create the shipment."),
+    };
   }
 }
 

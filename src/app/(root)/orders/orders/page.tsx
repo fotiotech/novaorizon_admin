@@ -1,7 +1,8 @@
-// app/sales/orders/page.tsx
+// app/orders/orders/page.tsx
 "use client";
 
 import {
+  createOrderShipment,
   deleteOrder,
   findOrders,
   updateOrderStatus,
@@ -254,6 +255,7 @@ const AllOrderPage = () => {
   });
 
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+  const [creatingShipment, setCreatingShipment] = useState(false);
   const [mobileSearch, setMobileSearch] = useState("");
 
   const limit = 10;
@@ -474,13 +476,37 @@ const AllOrderPage = () => {
   const hasActiveFilters = activeFilterCount > 0;
 
   const detailsActions = viewOrderData ? (
-    <Link
-      href={`/sales/orders/${viewOrderData.orderNumber}`}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted/80"
-    >
-      <OpenInNew sx={{ fontSize: 16 }} />
-      Open full page
-    </Link>
+    <>
+      <Link
+        href={`/orders/orders/${viewOrderData.orderNumber}`}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted/80"
+      >
+        <OpenInNew sx={{ fontSize: 16 }} />
+        Open full page
+      </Link>
+      <button
+        type="button"
+        disabled={creatingShipment}
+        onClick={async () => {
+          setCreatingShipment(true);
+          const result = await createOrderShipment(viewOrderData.orderNumber, {});
+          setCreatingShipment(false);
+          if (!result.success) {
+            window.alert(result.error || "Unable to create the shipment.");
+            return;
+          }
+          const tracking = result.shipment?.trackingNumber;
+          window.alert(
+            tracking
+              ? `Shipment created. Tracking number: ${tracking}`
+              : "Shipment created.",
+          );
+        }}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+      >
+        {creatingShipment ? "Creating shipment…" : "Create shipment"}
+      </button>
+    </>
   ) : null;
 
   const detailsBody = viewOrderLoading ? (
@@ -497,6 +523,26 @@ const AllOrderPage = () => {
 
   return (
     <div className="mx-auto w-full max-w-6xl overflow-x-clip">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Link
+          href="/orders/refunds"
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+        >
+          Refunds &amp; returns
+        </Link>
+        <Link
+          href="/orders/invoices"
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+        >
+          Invoices
+        </Link>
+        <Link
+          href="/shipping/shipments"
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+        >
+          Shipments
+        </Link>
+      </div>
       {/* Mobile search + filters trigger — only visible below md */}
       <div className="mb-4 flex items-center gap-2 md:hidden">
         <div className="relative flex-1">
