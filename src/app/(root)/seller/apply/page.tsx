@@ -114,13 +114,20 @@ export default function SellerOnboardingPage() {
       payoutPhone: store?.payoutDetails?.phone ?? "+237",
       operator: store?.payoutDetails?.operator || "CM_MTNMOBILEMONEY",
     });
-    if (data.completed || data.currentStep === 4) {
+    if (data.completed) {
       setDone(true);
       setPending(data.status !== "approved");
     } else {
-      setStep((Math.min(Math.max(data.currentStep, 1), 3) as Step) || 1);
-    }
-  }, []);
+      setDone(false);
+      // A store that already has every field filled but is not approved yet
+      // (for example a rejected legacy application) stays editable and lands
+      // on the last step instead of showing the completion screen.
+      setStep(
+        data.currentStep >= 4
+          ? 3
+          : ((Math.min(Math.max(data.currentStep, 1), 3) as Step) || 1),
+      );
+    }  }, []);
 
   useEffect(() => {
     let active = true;
