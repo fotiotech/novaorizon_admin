@@ -1,4 +1,4 @@
-// components/admin/menu-config.tsx
+﻿// components/admin/menu-config.tsx
 //
 // The navigation TREE is generated from the single source of truth at
 // `shared/admin-navigation.json` (see `scripts/generate-admin-nav.mjs`).
@@ -6,7 +6,7 @@
 // MenuLink/MenuSection shapes used by the sidebar, and exposes the
 // lookup helpers (search index, active link, nav context).
 //
-// Do NOT add links here — edit shared/admin-navigation.json and run:
+// Do NOT add links here â€” edit shared/admin-navigation.json and run:
 //   node scripts/generate-admin-nav.mjs
 //
 // Drill-down convention: links may nest arbitrarily deep via `children`.
@@ -18,6 +18,7 @@ import React from "react";
 import {
   AccountBalance,
   Analytics as AnalyticsIcon,
+  Assessment,
   Assignment,
   Campaign,
   Category,
@@ -28,6 +29,7 @@ import {
   Description,
   Discount,
   Email,
+  FactCheck,
   GroupWork,
   Image as ImageIcon,
   Inventory,
@@ -68,7 +70,7 @@ export interface MenuLink {
   showContactCount?: boolean;
   showOrderCount?: boolean;
   absolute?: boolean;
-  /** Optional sub-tree — links may nest arbitrarily deep. */
+  /** Optional sub-tree â€” links may nest arbitrarily deep. */
   children?: MenuLink[];
 }
 
@@ -130,6 +132,8 @@ const iconMap: Record<string, React.ReactNode> = {
   pages: <Description />,
   pos: <PointOfSale />,
   settings: <SettingsIcon />,
+  reports: <Assessment />,
+  audit: <FactCheck />,
   secrets: <VpnKey />,
   notifications: <Notifications />,
 };
@@ -162,9 +166,9 @@ function toMenuSection(section: GeneratedNavSection): Omit<MenuSection, "slug"> 
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Full menu — one section per module (generated from the shared manifest).
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Full menu â€” one section per module (generated from the shared manifest).
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const rawMenuConfig: Array<Omit<MenuSection, "slug">> =
   generatedNavSections.map(toMenuSection);
 
@@ -184,10 +188,10 @@ export const settingsSection =
   menuConfig.find((s) => s.slug === SETTINGS_SLUG) ?? null;
 export const mainSections = menuConfig.filter((s) => s.slug !== SETTINGS_SLUG);
 
-// ─────────────────────────────────────────────────────────────────────
-// Recursive walker — flattens any tree depth into a list of entries,
-// each carrying its ancestor chain (root → immediate parent).
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Recursive walker â€” flattens any tree depth into a list of entries,
+// each carrying its ancestor chain (root â†’ immediate parent).
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export interface LinkRef {
   name: string;
   href: string;
@@ -204,9 +208,9 @@ export interface ActiveLinkInfo {
   icon?: React.ReactNode;
   /** Immediate parent name, when nested. */
   parentName?: string;
-  /** Immediate parent href — used to locate the sibling set. */
+  /** Immediate parent href â€” used to locate the sibling set. */
   parentHref?: string;
-  /** Full ancestor chain (root → immediate parent). Empty for top-level links. */
+  /** Full ancestor chain (root â†’ immediate parent). Empty for top-level links. */
   ancestors: LinkRef[];
 }
 
@@ -240,15 +244,15 @@ function walkLinks(
 }
 
 // Breadcrumb label used by search results, e.g.
-// "Channels › Store › Content › Navigation".
+// "Channels â€º Store â€º Content â€º Navigation".
 const breadcrumb = (sectionTitle: string, ancestors: LinkRef[]) =>
-  [sectionTitle, ...ancestors.map((a) => a.name)].join(" › ");
+  [sectionTitle, ...ancestors.map((a) => a.name)].join(" â€º ");
 
-// ─────────────────────────────────────────────────────────────────────
-// Flat search index — every navigable link at any depth.
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Flat search index â€” every navigable link at any depth.
 // Deduped by href, so a parent that repeats itself as the first child
 // of its own sub-tree only appears once (the shallower entry wins).
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const allLinks = (() => {
   const seen = new Set<string>();
   return menuConfig.flatMap((section) =>
@@ -267,13 +271,13 @@ export const allLinks = (() => {
   );
 })();
 
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Active-link lookup.
 // Deepest-href-first index, so the most specific page wins over a
 // shorter prefix. Same-length ties break in insertion order, which is
-// parent-before-mirror — so a shallow parent beats its own mirror entry
+// parent-before-mirror â€” so a shallow parent beats its own mirror entry
 // when both share an href (matches the previous single-level behaviour).
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const matches = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(href + "/");
 
@@ -292,7 +296,7 @@ export function findActiveLink(pathname: string | null): ActiveLinkInfo | null {
   return matchLink(pathname);
 }
 
-// BFS lookup of a link object by href — returns the shallowest match,
+// BFS lookup of a link object by href â€” returns the shallowest match,
 // which is what we want when a mirror entry shares its parent's href.
 function findLinkByHref(href: string): MenuLink | null {
   const queue: MenuLink[] = menuConfig.flatMap((s) => s.links);
@@ -304,15 +308,15 @@ function findLinkByHref(href: string): MenuLink | null {
   return null;
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Active navigation context.
 // Returns the current link + its siblings at the same level (any depth)
 // so the top bar can render a "switch page" dropdown.
-// ─────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export interface NavContext {
   /** The currently active link. */
   current: ActiveLinkInfo;
-  /** The active link's siblings — same level, same parent. */
+  /** The active link's siblings â€” same level, same parent. */
   siblings: ActiveLinkInfo[];
 }
 
@@ -321,7 +325,7 @@ export function findNavContext(pathname: string | null): NavContext | null {
   const current = matchLink(pathname);
   if (!current) return null;
 
-  // Nested link → siblings are the other children of the immediate parent.
+  // Nested link â†’ siblings are the other children of the immediate parent.
   // The current entry is excluded so the dropdown doesn't offer the page
   // you're already on; any parent mirror entry with a different href stays.
   if (current.parentHref) {
@@ -340,7 +344,7 @@ export function findNavContext(pathname: string | null): NavContext | null {
     return { current, siblings };
   }
 
-  // Top-level link → siblings are the other top-level links in the section.
+  // Top-level link â†’ siblings are the other top-level links in the section.
   const section = menuConfig.find((s) => s.title === current.sectionTitle);
   const siblings: ActiveLinkInfo[] = (section?.links ?? []).map((l) => ({
     name: l.name,
@@ -355,3 +359,4 @@ export function findNavContext(pathname: string | null): NavContext | null {
 // Keep the React import from being tree-shaken in a surprising way when the
 // icon map is the only consumer (some Next builds warn otherwise).
 export const _React = React;
+

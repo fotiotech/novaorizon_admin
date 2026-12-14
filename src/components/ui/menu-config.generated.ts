@@ -360,6 +360,14 @@ export const generatedNavSections: GeneratedNavSection[] = [
         roles: ["admin"],
       },
       {
+        id: "expenses",
+        label: "Expenses",
+        icon: "payments",
+        web: "/payment/expenses",
+        mobile: null,
+        roles: ["admin"],
+      },
+      {
         id: "payouts",
         label: "Payouts",
         icon: "payouts",
@@ -496,6 +504,14 @@ export const generatedNavSections: GeneratedNavSection[] = [
         roles: ["admin"],
       },
       {
+        id: "meta-tags",
+        label: "Meta tags",
+        icon: "seo",
+        web: "/channels/store/content/meta-tags",
+        mobile: null,
+        roles: ["admin"],
+      },
+      {
         id: "pages",
         label: "Pages",
         icon: "pages",
@@ -508,6 +524,22 @@ export const generatedNavSections: GeneratedNavSection[] = [
         label: "POS",
         icon: "pos",
         web: "/channels/pos",
+        mobile: null,
+        roles: ["admin"],
+      },
+    ],
+  },
+  {
+    id: "reports",
+    title: "Reports",
+    icon: "reports",
+    roles: ["admin"],
+    links: [
+      {
+        id: "audit-logs",
+        label: "Audit logs",
+        icon: "audit",
+        web: "/reports/audit-logs",
         mobile: null,
         roles: ["admin"],
       },
