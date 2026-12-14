@@ -30,7 +30,7 @@ function usesStoreContext(pathname: string | null, role?: string) {
   ];
   return Boolean(
     (role === "seller" || role === "admin") &&
-      (pathname?.startsWith("/seller") || sharedRoutes.includes(pathname ?? "") || sharedPrefixes.some((prefix) => pathname?.startsWith(prefix)) || pathname === "/catalog/products/new" || Boolean(pathname?.startsWith("/catalog/products/edit/") || pathname?.startsWith("/catalog/products/list/"))),
+      (pathname?.startsWith("/seller") || sharedRoutes.includes(pathname ?? "") || sharedPrefixes.some((prefix) => pathname?.startsWith(prefix)) || pathname === "/catalog/products/new" || Boolean(pathname?.startsWith("/catalog/products/edit/") || pathname?.startsWith("/catalog/products/list/") || pathname?.startsWith("/catalog/products/request-edit/"))),
   );
 }
 

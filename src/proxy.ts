@@ -181,6 +181,7 @@ export default async function proxy(request: NextRequest) {
       pathname === "/catalog/products/new" ||
       pathname.startsWith("/catalog/products/edit/") ||
       pathname.startsWith("/catalog/products/list/") ||
+      pathname.startsWith("/catalog/products/request-edit/") ||
       SELLER_SHARED_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
       pathname === "/seller" ||
       pathname.startsWith("/seller/")

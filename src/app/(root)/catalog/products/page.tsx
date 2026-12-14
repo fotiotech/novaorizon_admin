@@ -55,6 +55,7 @@ interface Product {
   lowStockThreshold: number;
   listPrice: number;
   price: number;
+  hasVariants?: boolean;
   images: string[];
   tags: string[];
   status: "draft" | "active" | "inactive" | string | { value?: string } | null;
@@ -576,6 +577,12 @@ function AdminProductsPage() {
   /* Edit Quantity                                                       */
   /* ------------------------------------------------------------------ */
   const openQuantityEditor = (product: Product) => {
+    if (product.hasVariants) {
+      toast.error(
+        "This product has variants. Update variant stock from Inventory.",
+      );
+      return;
+    }
     setQuantityTarget(product);
     setNewQuantity(String(product.quantity ?? 0));
   };
