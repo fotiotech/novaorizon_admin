@@ -19,6 +19,9 @@ interface Attribute {
   options?: string[];
   type: string;
   isOffer?: boolean;
+  isVariant?: boolean;
+  isVariantAttribute?: boolean;
+  isRequired?: boolean;
 }
 interface Variant {
   [key: string]: string | number | string[] | null | undefined;
@@ -29,8 +32,12 @@ interface Variant {
 interface VariantsManagerProps {
   productId: string;
   product?: any;
+  /** Category attributes flagged isVariant (available themes). */
   attributes?: Attribute[];
+  /** All per-variant fields (forced fields + row attribute candidates). */
   variantFields?: Attribute[];
+  /** isVariantAttribute fields that can be added and filled per row. */
+  rowAttributeFields?: Attribute[];
   sellerMode?: boolean;
   onUpdate: (field: string, value: any) => void;
 }
@@ -236,15 +243,69 @@ const ImagePreviewGrid: React.FC<{ files: string[] }> = ({ files }) => {
   );
 };
 
+const isEmptyVariantValue = (value: any): boolean => {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === "object") {
+    if ("value" in value) return isEmptyVariantValue(value.value);
+    return Object.keys(value).length === 0;
+  }
+  return false;
+};
+
+const emptyVariantValueFor = (field: Attribute): any => {
+  if (field.type === "number") return 0;
+  if (field.type === "file" || normalizeCode(field.code) === "images") return [];
+  if (field.type === "boolean") return false;
+  return "";
+};
+
 const VariantsManager: React.FC<VariantsManagerProps> = memo(
-  ({ productId, product, attributes = [], variantFields = [], sellerMode = false, onUpdate }) => {
+  ({
+    productId,
+    product,
+    attributes = [],
+    variantFields = [],
+    rowAttributeFields = [],
+    sellerMode = false,
+    onUpdate,
+  }) => {
     const visibleVariantFields = useMemo(
-      () => sellerMode
-        ? variantFields.filter((field) => field.isOffer !== true)
-        : variantFields,
-      [variantFields, sellerMode],
+      () => variantFields.filter((field) => field.isOffer !== true),
+      [variantFields],
     );
-    // Built-ins plus any category attributes flagged as variant fields.
+
+    // isVariantAttribute fields that can be added and filled per variant row.
+    const rowAttributeOptions = useMemo<Attribute[]>(() => {
+      const source =
+        rowAttributeFields.length > 0
+          ? rowAttributeFields
+          : variantFields.filter((field) => field.isVariantAttribute === true);
+      const map = new Map<string, Attribute>();
+      source.forEach((field) => {
+        if (field.isOffer === true) return;
+        const code = normalizeCode(field.code);
+        if (!code) return;
+        map.set(code, { ...field, code, isVariantAttribute: true });
+      });
+      return Array.from(map.values());
+    }, [rowAttributeFields, variantFields]);
+
+    const rowAttributeCodes = useMemo(
+      () => new Set(rowAttributeOptions.map((field) => normalizeCode(field.code))),
+      [rowAttributeOptions],
+    );
+
+    const requiredRowAttributeCodes = useMemo(
+      () =>
+        rowAttributeOptions
+          .filter((field) => field.isRequired === true)
+          .map((field) => normalizeCode(field.code)),
+      [rowAttributeOptions],
+    );
+
+    // Built-ins plus forced per-variant fields (inventory, product code, ...).
     const allVariantFields = useMemo(() => {
       const map = new Map<string, Attribute>();
       const builtIns = sellerMode ? [] : builtInVariantFields;
@@ -262,6 +323,16 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       return Array.from(map.values());
     }, [sellerMode, visibleVariantFields]);
 
+    const forcedVariantFields = useMemo(
+      () =>
+        allVariantFields.filter(
+          (field) =>
+            !rowAttributeCodes.has(normalizeCode(field.code)) &&
+            field.isVariant !== true,
+        ),
+      [allVariantFields, rowAttributeCodes],
+    );
+
     // ---- Variants straight from the product (no local mirror) ----------
     const savedVariants = useMemo<any[]>(() => {
       return Array.isArray(product?.variants) ? product.variants : [];
@@ -274,6 +345,11 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
     useEffect(() => {
       if (!editingRef.current) setDraftVariants(savedVariants);
     }, [savedVariants]);
+
+    // Per-row selected isVariantAttribute field codes, keyed by row identity.
+    const [rowSelectedFields, setRowSelectedFields] = useState<
+      Record<string, string[]>
+    >({});
 
     // ---- Theme codes: union of declared + inferred from variants -------
     const productThemes = useMemo<string[]>(() => {
@@ -300,7 +376,9 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         "attributes",
         "_id",
       ]);
-      const axisCodes = new Set(attributes.map((attribute) => normalizeCode(attribute.code)));
+      const axisCodes = new Set(
+        attributes.map((attribute) => normalizeCode(attribute.code)),
+      );
       visibleVariantFields.forEach((field) => {
         const code = normalizeCode(field.code);
         if (!axisCodes.has(code)) reserved.add(code);
@@ -379,11 +457,23 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
           const val = v?.[theme];
           if (val != null && val !== "") uniq.add(String(val));
         });
+        // Seed from a product-level value the user may have filled before
+        // enabling variants.
+        if (uniq.size === 0) {
+          const productValue = product?.[theme];
+          if (productValue != null && productValue !== "") {
+            uniq.add(String(productValue));
+          }
+        }
         out[theme] = Array.from(uniq);
       });
 
       return out;
     }, [product, savedVariants, selectedThemeCodes]);
+
+    const themesReady =
+      selectedThemeCodes.length > 0 &&
+      selectedThemeCodes.every((code) => (savedValues[code] ?? []).length > 0);
 
     // ---- Raw text buffer for the "X values" inputs ---------------------
     const [themeValueInputs, setThemeValueInputs] = useState<
@@ -415,11 +505,28 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       });
     }, [savedValues]);
 
+    // Default shape for a variant row: forced fields (SKU, images, stock,
+    // product code, ...) and required row attributes only. Optional row
+    // attributes are added and filled per row by the user.
+    const createEmptyVariantRow = useCallback((): Record<string, any> => {
+      const variant: Record<string, any> = {};
+      forcedVariantFields.forEach((field) => {
+        const code = normalizeCode(field.code);
+        if (code) variant[code] = emptyVariantValueFor(field);
+      });
+      rowAttributeOptions.forEach((field) => {
+        if (field.isRequired !== true) return;
+        const code = normalizeCode(field.code);
+        if (code) variant[code] = emptyVariantValueFor(field);
+      });
+      return variant;
+    }, [forcedVariantFields, rowAttributeOptions]);
+
     // ---------------------------------------------------------------------
-    // Regenerator — with POSITIONAL PATCHING for legacy variants
+    // Regenerator - with POSITIONAL PATCHING for legacy variants
     //
     // Only run when the theme configuration changes. Running this on every
-    // product edit (e.g. typing a variant price) rebuilds the rows and steals
+    // product edit (e.g. typing a variant field) rebuilds the rows and steals
     // focus/value from the inputs.
     // ---------------------------------------------------------------------
     const generationSignature = useMemo(
@@ -482,15 +589,8 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         const existing = existingByKey.get(key);
         if (existing) return existing;
         const combo = combinations[i];
-        const variant: any = {};
+        const variant: any = createEmptyVariantRow();
         selectedThemeCodes.forEach((c, j) => (variant[c] = combo[j]));
-        allVariantFields.forEach((f) => {
-          const c = normalizeCode(f.code);
-          if (f.type === "number") variant[c] = 0;
-          else if (f.type === "file") variant[c] = [];
-          else if (f.type === "boolean") variant[c] = false;
-          else variant[c] = "";
-        });
         return variant;
       });
 
@@ -560,36 +660,100 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         savedVariantsRef.current = updated;
         setDraftVariants(updated);
         onUpdate("variants", updated);
+        if (rowAttributeCodes.has(key)) {
+          // Editing an attribute keeps it selected for this row even if the
+          // value is temporarily cleared while typing.
+          const updatedRow = updated[index];
+          const rowKey =
+            selectedThemeCodes.length > 0
+              ? selectedThemeCodes
+                  .map((code) =>
+                    String(updatedRow?.[normalizeCode(code)] ?? ""),
+                  )
+                  .join("|")
+              : String(
+                  updatedRow?.variantId ?? updatedRow?._id ?? `row-${index}`,
+                );
+          setRowSelectedFields((previous) => {
+            const existing = previous[rowKey] ?? [];
+            if (existing.includes(key)) return previous;
+            return { ...previous, [rowKey]: [...existing, key] };
+          });
+        }
+      },
+      [onUpdate, rowAttributeCodes, selectedThemeCodes],
+    );
+
+    const rowKeyFor = useCallback(
+      (variant: any, index: number) => {
+        if (selectedThemeCodes.length > 0) {
+          return selectedThemeCodes
+            .map((code) => String(variant?.[normalizeCode(code)] ?? ""))
+            .join("|");
+        }
+        return String(variant?.variantId ?? variant?._id ?? `row-${index}`);
+      },
+      [selectedThemeCodes],
+    );
+
+    const addRowField = useCallback((rowKey: string, code: string) => {
+      setRowSelectedFields((previous) => {
+        const current = new Set(previous[rowKey] ?? []);
+        current.add(code);
+        return { ...previous, [rowKey]: Array.from(current) };
+      });
+    }, []);
+
+    const removeRowField = useCallback(
+      (rowKey: string, index: number, code: string) => {
+        const normalized = normalizeCode(code);
+        setRowSelectedFields((previous) => ({
+          ...previous,
+          [rowKey]: (previous[rowKey] ?? []).filter(
+            (entry) => entry !== normalized,
+          ),
+        }));
+        const current = savedVariantsRef.current;
+        if (index < 0 || index >= current.length) return;
+        const updated = current.map((variant, variantIndex) => {
+          if (variantIndex !== index) return variant;
+          const next = { ...variant };
+          delete next[normalized];
+          return next;
+        });
+        savedVariantsRef.current = updated;
+        setDraftVariants(updated);
+        onUpdate("variants", updated);
       },
       [onUpdate],
     );
 
     const addManualVariant = useCallback(() => {
       const variant: Record<string, any> = {
-        variantId: typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `variant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        variantId:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `variant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        ...createEmptyVariantRow(),
       };
-      allVariantFields.forEach((field) => {
-        const code = normalizeCode(field.code);
-        if (field.type === "number") variant[code] = 0;
-        else if (field.type === "file") variant[code] = [];
-        else if (field.type === "boolean") variant[code] = false;
-        else variant[code] = "";
-      });
       const next = [...draftVariants, variant];
       savedVariantsRef.current = next;
       setDraftVariants(next);
       onUpdate("variants", next);
-    }, [allVariantFields, draftVariants, onUpdate]);
+    }, [createEmptyVariantRow, draftVariants, onUpdate]);
 
-    const removeManualVariant = useCallback((index: number) => {
-      if (draftVariants.length <= 1) return;
-      const next = draftVariants.filter((_variant, rowIndex) => rowIndex !== index);
-      savedVariantsRef.current = next;
-      setDraftVariants(next);
-      onUpdate("variants", next);
-    }, [draftVariants, onUpdate]);
+    const removeManualVariant = useCallback(
+      (index: number) => {
+        if (draftVariants.length <= 1) return;
+        const next = draftVariants.filter(
+          (_variant, rowIndex) => rowIndex !== index,
+        );
+        savedVariantsRef.current = next;
+        setDraftVariants(next);
+        onUpdate("variants", next);
+      },
+      [draftVariants, onUpdate],
+    );
 
     const renderFieldInput = useCallback(
       (field: Attribute, variant: Variant, index: number) => {
@@ -615,7 +779,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                   handleVariantChange(index, field.code, e.target.value)
                 }
               >
-                <option value="">Select…</option>
+                <option value="">Select...</option>
                 {(field.options || []).map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
@@ -667,43 +831,49 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       [themeOptions, selectedThemeCodes],
     );
 
-    const hasVariants = draftVariants.length > 0;
-    const hasThemes = attributes.length > 0 || selectedThemeCodes.length > 0;
-
-    if (!hasThemes && !hasVariants) {
-      return (
-        <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-          No variant themes defined for this group.
-        </div>
-      );
-    }
+    const manualMode = attributes.length === 0;
+    const showRows =
+      manualMode || (selectedThemeCodes.length > 0 && themesReady);
 
     return (
       <div className="flex w-full flex-col gap-5">
         {/* Theme selector */}
-        {attributes.length > 0 && (
-          <div className="rounded-lg border border-border bg-muted/30 p-4">
-            <label className={LABEL_CLASS}>Themes</label>
-            <Select
-              isMulti
-              options={themeOptions}
-              value={selectedOptions}
-              onChange={handleThemeSelect}
-              placeholder="Choose themes to generate variants…"
-              styles={SELECT_STYLES}
-              classNamePrefix="react-select"
-              menuPortalTarget={
-                typeof document !== "undefined" ? document.body : undefined
-              }
-              menuPosition="fixed"
-              menuShouldScrollIntoView={false}
-            />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Variants will be generated from the cartesian product of each
-              theme's values.
-            </p>
-          </div>
-        )}
+        <div className="rounded-lg border border-border bg-muted/30 p-4">
+          {attributes.length > 0 ? (
+            <>
+              <label className={LABEL_CLASS}>Variant themes</label>
+              <Select
+                isMulti
+                options={themeOptions}
+                value={selectedOptions}
+                onChange={handleThemeSelect}
+                placeholder="Select themes to generate variants..."
+                styles={SELECT_STYLES}
+                classNamePrefix="react-select"
+                menuPortalTarget={
+                  typeof document !== "undefined" ? document.body : undefined
+                }
+                menuPosition="fixed"
+                menuShouldScrollIntoView={false}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                Choose the attributes flagged as variant themes in the
+                category, then enter their values. Combinations are generated
+                from the selected themes.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-foreground">
+                Manual variants
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                This category has no attributes flagged as variant themes. Add
+                the variant rows you need below.
+              </p>
+            </>
+          )}
+        </div>
 
         {/* Theme value inputs */}
         {selectedThemeCodes.length > 0 && (
@@ -757,11 +927,22 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
           </div>
         )}
 
-        {/* Variant table */}
-        {hasVariants && (
+        {selectedThemeCodes.length > 0 && !themesReady && (
+          <div className="rounded-lg border border-dashed border-border px-4 py-3 text-xs text-muted-foreground">
+            Enter at least one value for every selected theme to generate the
+            variant combinations.
+          </div>
+        )}
+
+        {/* Variant rows */}
+        {showRows && (
           <>
-            {selectedThemeCodes.length === 0 && (
-              <div className="flex justify-end">
+            {manualMode && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  {draftVariants.length}{" "}
+                  {draftVariants.length === 1 ? "variant" : "variants"}
+                </p>
                 <button
                   type="button"
                   onClick={addManualVariant}
@@ -771,140 +952,215 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
                 </button>
               </div>
             )}
-            <div className="max-w-full overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1000px] table-auto text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-muted/40">
-                    {selectedThemeCodes.map((code) => (
-                      <th
-                        key={code}
-                        className="min-w-[140px] whitespace-nowrap px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
-                      >
-                        <span className="capitalize">
-                          {attributes.find(
-                            (a) => normalizeCode(a.code) === code,
-                          )?.name || code}
-                        </span>
-                      </th>
-                    ))}
-                    {allVariantFields.map((field) => (
-                      <th
-                        key={field.code}
-                        className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
-                        style={{
-                          minWidth:
-                            field.code === "images"
-                              ? 190
-                              : field.type === "number"
-                                ? 130
-                                : 160,
-                        }}
-                      >
-                        {field.name || field.code}
-                      </th>
-                    ))}
-                    {selectedThemeCodes.length === 0 && (
-                      <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Actions
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody
-                  className="divide-y divide-border"
-                  onFocusCapture={() => {
-                    editingRef.current = true;
-                  }}
-                  onBlurCapture={() => {
-                    editingRef.current = false;
-                  }}
+            {manualMode && draftVariants.length === 0 && (
+              <div className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+                Add a variant to start filling its fields.
+              </div>
+            )}
+            {draftVariants.map((variant, index) => {
+              const rowKey = rowKeyFor(variant, index);
+              const selectedCodes = new Set<string>(requiredRowAttributeCodes);
+              (rowSelectedFields[rowKey] ?? []).forEach((code) =>
+                selectedCodes.add(code),
+              );
+              rowAttributeOptions.forEach((field) => {
+                const code = normalizeCode(field.code);
+                if (!isEmptyVariantValue(variant?.[code])) {
+                  selectedCodes.add(code);
+                }
+              });
+              const selectedRowFields = rowAttributeOptions.filter((field) =>
+                selectedCodes.has(normalizeCode(field.code)),
+              );
+              const availableRowFields = rowAttributeOptions.filter(
+                (field) => !selectedCodes.has(normalizeCode(field.code)),
+              );
+              return (
+                <div
+                  key={rowKey}
+                  className="rounded-xl border border-border bg-card p-4"
                 >
-                  {draftVariants.map((variant, index) => {
-                    // Keep the row mounted while typing. Never key on an
-                    // editable field (sku, axis values): changing it would
-                    // remount the row and drop focus after every keystroke.
-                    const rowKey =
-                      variant?.variantId ?? variant?._id ?? `row-${index}`;
-                    return (
-                      <tr
-                        key={String(rowKey)}
-                        className="transition-colors hover:bg-muted/30"
-                      >
-                        {selectedThemeCodes.map((code) => (
-                          <td
-                            key={code}
-                            className="whitespace-nowrap px-4 py-3"
-                          >
-                            <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-                              {(variant?.[code] as string) ?? "—"}
-                            </span>
-                          </td>
-                        ))}
-                        {allVariantFields.map((field) => (
-                          <td
-                            key={field.code}
-                            className="px-4 py-3"
-                            style={{
-                              minWidth:
-                                field.code === "images"
-                                  ? 190
-                                  : field.type === "number"
-                                    ? 130
-                                    : 160,
-                            }}
-                          >
-                            {renderFieldInput(field, variant, index)}
-                          </td>
-                        ))}
-                        {selectedThemeCodes.length === 0 && (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              disabled={draftVariants.length <= 1}
-                              onClick={() => removeManualVariant(index)}
-                              className="text-xs font-medium text-destructive disabled:opacity-40"
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {selectedThemeCodes.length > 0 ? (
+                        selectedThemeCodes.map((code) => {
+                          const attr = attributes.find(
+                            (a) => normalizeCode(a.code) === code,
+                          );
+                          return (
+                            <span
+                              key={code}
+                              className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground"
                             >
-                              Remove
+                              <span className="text-muted-foreground">
+                                {attr?.name || code}:
+                              </span>
+                              {(variant?.[normalizeCode(code)] as string) ??
+                                "-"}
+                            </span>
+                          );
+                        })
+                      ) : (
+                        <span className="text-sm font-semibold text-foreground">
+                          Variant {index + 1}
+                        </span>
+                      )}
+                    </div>
+                    {manualMode && (
+                      <button
+                        type="button"
+                        disabled={draftVariants.length <= 1}
+                        onClick={() => removeManualVariant(index)}
+                        className="text-xs font-medium text-destructive disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+
+                  {forcedVariantFields.length > 0 && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {forcedVariantFields.map((field) => {
+                        const code = normalizeCode(field.code);
+                        const wide =
+                          field.type === "file" || code === "images";
+                        return (
+                          <div
+                            key={code}
+                            className={wide ? "md:col-span-2" : ""}
+                          >
+                            <label className={LABEL_CLASS}>
+                              {field.name || code}
+                              {field.isRequired ? " *" : ""}
+                            </label>
+                            {renderFieldInput(field, variant, index)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {rowAttributeOptions.length > 0 && (
+                    <div className="mt-4 rounded-lg border border-border/70 bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-xs font-semibold text-foreground">
+                          Variant attributes
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Add the attributes you want to fill for this variant.
+                        </p>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {selectedRowFields.map((field) => {
+                          const code = normalizeCode(field.code);
+                          return (
+                            <span
+                              key={code}
+                              className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                            >
+                              {field.name || code}
+                              {field.isRequired ? (
+                                <span className="text-[10px] font-normal opacity-70">
+                                  (required)
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    removeRowField(rowKey, index, code)
+                                  }
+                                  aria-label={`Remove ${field.name || code}`}
+                                  className="ml-0.5 rounded-full px-1 text-primary/70 transition hover:bg-primary/20 hover:text-primary"
+                                >
+                                  x
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
+                        {availableRowFields.map((field) => {
+                          const code = normalizeCode(field.code);
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => addRowField(rowKey, code)}
+                              className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
+                            >
+                              + {field.name || code}
                             </button>
-                          </td>
+                          );
+                        })}
+                      </div>
+                      {selectedRowFields.length > 0 && (
+                        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {selectedRowFields.map((field) => {
+                            const code = normalizeCode(field.code);
+                            const wide =
+                              field.type === "file" || code === "images";
+                            return (
+                              <div
+                                key={code}
+                                className={wide ? "md:col-span-2" : ""}
+                              >
+                                <label className={LABEL_CLASS}>
+                                  {field.name || code}
+                                  {field.isRequired ? " *" : ""}
+                                </label>
+                                {renderFieldInput(field, variant, index)}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {selectedRowFields.length === 0 &&
+                        availableRowFields.length === 0 && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            No additional variant attributes are configured for
+                            this category.
+                          </p>
                         )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
 
             {/* Summary */}
-            <div className="rounded-lg border border-border bg-muted/30 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Layers fontSize="small" className="text-muted-foreground" />
-                  <span className="text-sm font-semibold text-foreground">
-                    Variant summary
+            {draftVariants.length > 0 && (
+              <div className="rounded-lg border border-border bg-muted/30 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Layers fontSize="small" className="text-muted-foreground" />
+                    <span className="text-sm font-semibold text-foreground">
+                      Variant summary
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
+                    {draftVariants.length}{" "}
+                    {draftVariants.length === 1 ? "variant" : "variants"}
                   </span>
                 </div>
-                <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  {draftVariants.length}{" "}
-                  {draftVariants.length === 1 ? "variant" : "variants"}
-                </span>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {draftVariants.map((v, idx) => {
+                    const label =
+                      selectedThemeCodes.length > 0
+                        ? selectedThemeCodes
+                            .map((code) => v?.[code] as string)
+                            .join(" / ")
+                        : String(v?.variantId ?? `Variant ${idx + 1}`);
+                    return (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center rounded-md bg-background px-2 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border"
+                      >
+                        {label || "(unlabeled)"}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {draftVariants.map((v, idx) => {
-                  const label = selectedThemeCodes
-                    .map((code) => v?.[code] as string)
-                    .join(" · ");
-                  return (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center rounded-md bg-background px-2 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border"
-                    >
-                      {label || "(unlabeled)"}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
+            )}
           </>
         )}
       </div>

@@ -64,6 +64,7 @@ const hasDisplayValue = (v: unknown): boolean => {
 
 /** True for "tags", "Tags", "tags_field"-style codes — case-insensitive. */
 const isTagsCode = (code: string): boolean => {
+  if (!code) return false;
   const normalized = code
     .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
     .toLowerCase();
