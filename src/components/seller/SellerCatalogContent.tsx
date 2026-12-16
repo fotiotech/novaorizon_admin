@@ -105,7 +105,7 @@ export default function SellerCatalogContent() {
         <p className="text-xs font-semibold uppercase tracking-wider text-primary">Catalog</p>
         <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Products &amp; your offers</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Find a shared product by name, product code, MPN, or model. Add your store’s offer to an approved match, or submit a new catalog product for admin approval.
+          Find a shared product by name, product code, MPN, or model to add your store offer. Product details (name, brand, category, images, category product properties) are managed in the shared admin product form; Your offer only uses the category properties marked as offer fields.
         </p>
       </header>
 
@@ -194,13 +194,25 @@ export default function SellerCatalogContent() {
                     </button>}
                     <button
                       type="button"
-                      disabled={awaitingApproval || (!entry.canList && !editRequested)}
+                      disabled={(awaitingApproval && !entry.createdByCurrentStore) || (!entry.canList && !editRequested)}
                       onClick={() => router.push(editRequested
                         ? `/catalog/products/edit/${encodeURIComponent(String(product._id))}`
                         : `/catalog/products/list/${encodeURIComponent(String(product._id))}`)}
                       className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-55"
                     >
-                      {editRequested ? "Update product details" : awaitingApproval ? "Awaiting approval" : !entry.canList ? "Product unavailable" : entry.alreadyListed ? "Manage your offer" : "List this product"}
+                      {editRequested
+                        ? "Update product details"
+                        : awaitingApproval && entry.createdByCurrentStore
+                          ? entry.alreadyListed
+                            ? "Manage your offer"
+                            : "Add your offer"
+                          : awaitingApproval
+                            ? "Awaiting approval"
+                            : !entry.canList
+                              ? "Product unavailable"
+                              : entry.alreadyListed
+                                ? "Manage your offer"
+                                : "List this product"}
                     </button>
                   </div>
                 </article>
@@ -242,7 +254,7 @@ export default function SellerCatalogContent() {
                     {editRequested && product?.reviewNote && <p className="mt-1 text-xs text-orange-800">Admin note: {product.reviewNote}</p>}
                   </div>
                   <div className="flex gap-2">
-                    {product?._id && <button type="button" disabled={awaitingApproval || (product.status !== "active" && !editRequested)} onClick={() => router.push(editRequested ? `/catalog/products/edit/${encodeURIComponent(String(product._id))}` : `/catalog/products/list/${encodeURIComponent(String(product._id))}`)} className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-55">{editRequested ? "Update product details" : awaitingApproval ? "Awaiting approval" : product.status !== "active" ? "Product unavailable" : "Manage offer"}</button>}
+                    {product?._id && <button type="button" disabled={(awaitingApproval && !listing.createdByCurrentStore) || (product.status !== "active" && !(listing.createdByCurrentStore && awaitingApproval) && !editRequested)} onClick={() => router.push(editRequested ? `/catalog/products/edit/${encodeURIComponent(String(product._id))}` : `/catalog/products/list/${encodeURIComponent(String(product._id))}`)} className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-55">{editRequested ? "Update product details" : awaitingApproval && !listing.createdByCurrentStore ? "Awaiting approval" : product.status !== "active" && !(listing.createdByCurrentStore && awaitingApproval) ? "Product unavailable" : "Manage offer"}</button>}
                     {!awaitingApproval && !editRequested && product?.status === "active" && <button type="button" onClick={() => void toggleListing(listing)} className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-muted">{listing.isActive ? "Pause" : "Resume"}</button>}
                   </div>
                 </div>

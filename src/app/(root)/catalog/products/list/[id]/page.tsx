@@ -1,7 +1,7 @@
 "use client";
 
 import { CircularProgress } from "@mui/material";
-import ProductForm from "@/app/(root)/catalog/products/component/ProductForm";
+import SellerOfferForm from "@/app/(root)/catalog/products/component/SellerOfferForm";
 import { useAuth } from "@/hooks/useAuth";
 import { useParams } from "next/navigation";
 import { useSellerStoreWorkspace } from "@/hooks/useSellerStoreWorkspace";
@@ -27,5 +27,5 @@ export default function ListCatalogProductPage() {
     );
   }
 
-  return <ProductForm productId={id} sellerMode />;
+  return <SellerOfferForm productId={id} />;
 }

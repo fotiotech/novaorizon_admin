@@ -1196,9 +1196,31 @@ const ProductForm: React.FC<ProductFormProps> = ({
             sortOrder: Number.isFinite(Number(s.sortOrder))
               ? Number(s.sortOrder)
               : 0,
-            groups: sellerReviewMode || sellerEditRequestMode
-              ? removeSellerOfferFields(s.groups as GroupNode[])
-              : s.groups as GroupNode[],
+            // Offer fields (isOffer category properties) belong to the store
+            // offer form, never to the shared product form, for admins and
+            // sellers alike. Sellers also do not get the admin-only related
+            // product relationship picker in the shared product form.
+            groups: (() => {
+              const cleaned = removeSellerOfferFields(s.groups as GroupNode[]);
+              if (!isSellerCatalogMode) return cleaned;
+              const stripRelationships = (groups: GroupNode[]): GroupNode[] =>
+                (groups ?? []).flatMap((group) => {
+                  if (
+                    normalizeCode(group.code).toLowerCase() ===
+                    "productrelationships"
+                  ) {
+                    return [];
+                  }
+                  const attributes = (group.attributes ?? []).filter(
+                    (attr) => !isRelationshipAttribute(attr),
+                  );
+                  const children = stripRelationships(group.children ?? []);
+                  return attributes.length || children.length
+                    ? [{ ...group, attributes, children }]
+                    : [];
+                });
+              return stripRelationships(cleaned);
+            })(),
           }))
           // Every set configured on the category feeds the wizard, in the
           // order configured on the category.
@@ -1473,10 +1495,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
       });
     }
 
-    if (sellerMode) {
-      list.push({ kind: "seller-offer", id: SELLER_OFFER_STEP_ID, title: "Your offer", sortOrder: 3000 });
-    }
-
+    // Store offers are managed from the dedicated "Your offer" form; the
+    // product form is the same admin catalog form for admins and sellers.
     return list.sort(
       (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
     );
@@ -1910,103 +1930,54 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
     try {
       if (sellerMode) {
-        if (isSellerExistingProduct) {
-          const rootCore = sellerOfferCore(sellerOffer.attributes);
-          const variants = hasVariants
-            ? (Array.isArray(productData.variants) ? productData.variants : []).map((variant: any, index: number) => {
-                const variantId = String(variant.variantId ?? variant._id ?? variant.sku ?? `variant-${index}`);
-                if (!sellerOffer.selectedVariantIds.includes(variantId)) return null;
-                const variantValues = sellerOffer.variants[variantId]?.attributes ?? {};
-                const mergedValues = {
-                  ...sellerOffer.attributes,
-                  ...Object.fromEntries(Object.entries(variantValues).filter(([, value]) => value !== "" && value != null)),
-                };
-                const core = sellerOfferCore(mergedValues);
-                const hasOffer = Number.isFinite(core.price) && core.price > 0 && Number.isInteger(core.quantity) && core.quantity >= 0;
-                return hasOffer ? {
-                  variantId,
-                  price: core.price,
-                  quantity: core.quantity,
-                  sku: core.sellerSku,
-                  attributes: stripSellerOfferCoreAttributes(variantValues),
-                } : null;
-              }).filter(Boolean)
-            : undefined;
-          await createSellerListing({
-            productId: String(initialProductId),
-            price: Number.isFinite(rootCore.price) ? rootCore.price : 0,
-            quantity: Number.isInteger(rootCore.quantity) && rootCore.quantity >= 0 ? rootCore.quantity : 0,
-            sellerSku: rootCore.sellerSku,
-            attributes: stripSellerOfferCoreAttributes(sellerOffer.attributes),
-            variants,
-          });
-          toast.success(sellerListing ? "Your store offer was updated." : "Your store offer is live.", { id: toastId });
-        } else {
-          const rootCore = sellerOfferCore(sellerOffer.attributes);
-          const sharedVariantCodes = new Set(
-            variantAttributeCandidates
-              .map(({ field }) => normalizeCode(field.code))
-              .filter((code) => !perVariantFieldCodes.includes(code)),
-          );
-          const variants = hasVariants
-            ? (Array.isArray(productData.variants) ? productData.variants : []).map((variant: any, index: number) => {
-                const variantId = String(variant.variantId ?? variant._id ?? variant.sku ?? `variant-${index}`);
-                const productCode = variant.productCode ?? (
-                  variant.type && variant.value ? { type: variant.type, value: variant.value } : undefined
-                );
-                const attributes = Object.fromEntries(
-                  Object.entries(variant as Record<string, any>).filter(
-                    ([key]) => !sharedVariantCodes.has(normalizeCode(key)),
-                  ),
-                );
-                return { variantId, attributes, productCode };
-              })
-            : undefined;
-          const variantOffers = hasVariants
-            ? (Array.isArray(productData.variants) ? productData.variants : []).map((variant: any, index: number) => {
-                const variantId = String(variant.variantId ?? variant._id ?? variant.sku ?? `variant-${index}`);
-                if (!sellerOffer.selectedVariantIds.includes(variantId)) return null;
-                const variantValues = sellerOffer.variants[variantId]?.attributes ?? {};
-                const mergedValues = {
-                  ...sellerOffer.attributes,
-                  ...Object.fromEntries(Object.entries(variantValues).filter(([, value]) => value !== "" && value != null)),
-                };
-                const core = sellerOfferCore(mergedValues);
-                return {
-                  variantId,
-                  price: core.price,
-                  quantity: core.quantity,
-                  sellerSku: core.sellerSku,
-                  attributes: stripSellerOfferCoreAttributes(variantValues),
-                };
-              }).filter(Boolean)
-            : undefined;
-          const productCode = productData.productCode ?? (
-            productData.type && productData.value
-              ? { type: productData.type, value: productData.value }
-              : undefined
-          );
-          await createSellerCatalogProduct({
-            name: String(productData.name ?? "").trim(),
-            categoryId: toScalarId(productData.categoryId),
-            brandId: toScalarId(productData.brand),
-            productCode,
-            images: Array.isArray(productData.images) ? productData.images.filter(Boolean) : [],
-            description: productData.description ?? "",
-            shortDescription: productData.shortDescription ?? "",
-            hasVariants,
-            productAttributes: productData,
-            offerAttributes: stripSellerOfferCoreAttributes(sellerOffer.attributes),
-            price: hasVariants ? undefined : rootCore.price,
-            quantity: hasVariants ? undefined : rootCore.quantity,
-            sellerSku: hasVariants ? undefined : rootCore.sellerSku,
-            variants,
-            variantOffers,
-          });
-          toast.success("Product submitted for admin approval. Your offer will be available after approval.", { id: toastId });
-        }
+        // Seller product form creates the shared catalog product only. The
+        // store offer is added from the dedicated "Your offer" form.
+        const sharedVariantCodes = new Set(
+          variantAttributeCandidates
+            .map(({ field }) => normalizeCode(field.code))
+            .filter((code) => !perVariantFieldCodes.includes(code)),
+        );
+        const variants = hasVariants
+          ? (Array.isArray(productData.variants) ? productData.variants : []).map((variant: any, index: number) => {
+              const variantId = String(variant.variantId ?? variant._id ?? variant.sku ?? `variant-${index}`);
+              const productCode = variant.productCode ?? (
+                variant.type && variant.value ? { type: variant.type, value: variant.value } : undefined
+              );
+              const attributes = Object.fromEntries(
+                Object.entries(variant as Record<string, any>).filter(
+                  ([key]) => !sharedVariantCodes.has(normalizeCode(key)),
+                ),
+              );
+              return { variantId, attributes, productCode };
+            })
+          : undefined;
+        const productCode = productData.productCode ?? (
+          productData.type && productData.value
+            ? { type: productData.type, value: productData.value }
+            : undefined
+        );
+        const created = await createSellerCatalogProduct({
+          name: String(productData.name ?? "").trim(),
+          categoryId: toScalarId(productData.categoryId),
+          brandId: toScalarId(productData.brand),
+          productCode,
+          images: Array.isArray(productData.images) ? productData.images.filter(Boolean) : [],
+          description: productData.description ?? "",
+          shortDescription: productData.shortDescription ?? "",
+          hasVariants,
+          productAttributes: productData,
+          variants,
+          createOffer: false,
+        });
+        const createdProduct = (created as any)?.product ?? created;
+        const createdId = String(createdProduct?._id ?? "").trim();
         clearNewProductSession();
-        router.push(sellerReturnPath);
+        toast.success("Product submitted for admin approval. Add your store offer next.", { id: toastId });
+        router.push(
+          createdId
+            ? `/catalog/products/list/${encodeURIComponent(createdId)}`
+            : sellerReturnPath,
+        );
         return;
       }
 
@@ -2208,7 +2179,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <h1 className="text-sm font-semibold text-foreground">
-      {sellerReviewMode ? "Respond to product edit request" : sellerEditRequestMode ? "Suggest a product correction" : sellerMode ? (initialProductId ? "Your store offer" : "Create product and offer") : initialProductId ? "Edit product" : "New product"}
+      {sellerReviewMode ? "Respond to product edit request" : sellerEditRequestMode ? "Suggest a product correction" : sellerMode ? "New product" : initialProductId ? "Edit product" : "New product"}
             </h1>
           </div>
           <div className="flex items-center gap-3">
@@ -2223,6 +2194,15 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
         {/* Body */}
         <div className="flex-1 py-5">
+          {sellerMode && (
+            <div className="mb-4 rounded-xl bg-muted/50 px-4 py-3 text-xs text-muted-foreground">
+              Product details are shared with the catalog. After creating the
+              product you will add your store offer (price, stock and the other
+              category offer fields) in the dedicated{" "}
+              <span className="font-medium text-foreground">Your offer</span>{" "}
+              form.
+            </div>
+          )}
           {sellerReviewMode && sellerReviewNote && (
             <Alert severity="warning" className="mb-4">
               <strong>Changes requested by the admin:</strong> {sellerReviewNote}
@@ -2413,7 +2393,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     ))}
                     {isSellerExistingProduct && visibleGroups.length === 0 && (
                       <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-                        This category step has no shared fields to review. Seller offer fields are available in the Your offer step.
+                        This category step has no shared fields to review. Store offer fields are managed in the dedicated Your offer form.
                       </div>
                     )}
                   </div>
@@ -2469,7 +2449,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
               {isSubmitting && (
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
               )}
-              {isSubmitting ? "Saving…" : sellerReviewMode ? "Submit updates for review" : sellerEditRequestMode ? (sellerEditRequestStatus === "changes_requested" ? "Resubmit edit request" : "Submit edit request") : sellerMode ? (isSellerExistingProduct ? "Save offer" : "Create product & offer") : "Save product"}
+              {isSubmitting ? "Saving…" : sellerReviewMode ? "Submit updates for review" : sellerEditRequestMode ? (sellerEditRequestStatus === "changes_requested" ? "Resubmit edit request" : "Submit edit request") : sellerMode ? (isSellerExistingProduct ? "Save offer" : "Create product") : "Save product"}
             </button>
           )}
         </div>
