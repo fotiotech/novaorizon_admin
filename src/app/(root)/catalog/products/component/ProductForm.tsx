@@ -528,6 +528,8 @@ interface GroupRendererProps {
   sellerMode?: boolean;
   readOnly?: boolean;
   sellerOfferMode?: boolean;
+  hasVariants?: boolean;
+  onToggleVariants?: (enabled: boolean) => void;
   offerValues?: Record<string, any>;
   onOfferChange?: (field: string, value: any) => void;
 }
@@ -543,6 +545,8 @@ const GroupRenderer = memo(
     sellerMode = false,
     readOnly = false,
     sellerOfferMode = false,
+    hasVariants,
+    onToggleVariants,
     offerValues = {},
     onOfferChange,
   }: GroupRendererProps) => {
@@ -559,6 +563,7 @@ const GroupRenderer = memo(
             id={productId}
             product={productData}
             attribute={attributes}
+            sellerMode={sellerMode}
             onUpdate={handleChange}
           />
           {children?.length > 0 &&
@@ -574,6 +579,8 @@ const GroupRenderer = memo(
                 sellerMode={sellerMode}
                 readOnly={readOnly}
                 sellerOfferMode={sellerOfferMode}
+                hasVariants={hasVariants}
+                onToggleVariants={onToggleVariants}
                 offerValues={offerValues}
                 onOfferChange={onOfferChange}
               />
@@ -591,10 +598,40 @@ const GroupRenderer = memo(
               id={productId}
               product={productData}
               attribute={relationshipAttributes}
+              sellerMode={sellerMode}
               onUpdate={handleChange}
             />
           )}
           {attributes.filter((a) => readOnly || sellerOfferMode ? (readOnly || a.isOffer === true) : !isRelationshipAttribute(a)).map((a) => {
+            // The category-defined "Has variants" boolean drives the shared
+            // variant workflow for admins and sellers alike (mirrors mobile).
+            if (!sellerOfferMode && normalizeCode(a.code).toLowerCase() === "hasvariants") {
+              return (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">
+                      {a.name || "Has variants"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Toggle to define the category-configured variant
+                      attributes.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={hasVariants ?? isEnabledFlag(productData.hasVariants)}
+                    onChange={(event) => {
+                      if (onToggleVariants) onToggleVariants(event.target.checked);
+                      else handleChange(a.code, event.target.checked);
+                    }}
+                    disabled={readOnly}
+                    inputProps={{ "aria-label": a.name || "Has variants" }}
+                  />
+                </div>
+              );
+            }
             if (readOnly) {
               return (
                 <ReadOnlyAttributeField
@@ -653,6 +690,8 @@ const GroupRenderer = memo(
                 sellerMode={sellerMode}
                 readOnly={readOnly}
                 sellerOfferMode={sellerOfferMode}
+                hasVariants={hasVariants}
+                onToggleVariants={onToggleVariants}
                 offerValues={offerValues}
                 onOfferChange={onOfferChange}
               />
@@ -669,6 +708,8 @@ const GroupRenderer = memo(
     if (prev.sellerMode !== next.sellerMode) return false;
     if (prev.readOnly !== next.readOnly) return false;
     if (prev.sellerOfferMode !== next.sellerOfferMode) return false;
+    if (prev.hasVariants !== next.hasVariants) return false;
+    if (prev.onToggleVariants !== next.onToggleVariants) return false;
     if (prev.offerValues !== next.offerValues) return false;
     if (prev.onOfferChange !== next.onOfferChange) return false;
 
@@ -985,6 +1026,14 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
   const currentStepRef = useRef(currentStep);
   const stepperViewportRef = useRef<HTMLDivElement | null>(null);
+  // Preserve variant rows/themes while "Has variants" is switched off so an
+  // accidental off/on round-trip does not lose them. They stay out of the
+  // saved product/draft while hasVariants is false, matching mobile.
+  const preservedVariantStateRef = useRef<{
+    variants: any[];
+    variantThemes?: any;
+    variantValues?: any;
+  } | null>(null);
 
   const clearNewProductSession = useCallback(() => {
     if (initialProductId) return;
@@ -1200,29 +1249,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
               : 0,
             // Offer fields (isOffer category properties) belong to the store
             // offer form, never to the shared product form, for admins and
-            // sellers alike. Sellers also do not get the admin-only related
-            // product relationship picker in the shared product form.
-            groups: (() => {
-              const cleaned = removeSellerOfferFields(s.groups as GroupNode[]);
-              if (!isSellerCatalogMode) return cleaned;
-              const stripRelationships = (groups: GroupNode[]): GroupNode[] =>
-                (groups ?? []).flatMap((group) => {
-                  if (
-                    normalizeCode(group.code).toLowerCase() ===
-                    "productrelationships"
-                  ) {
-                    return [];
-                  }
-                  const attributes = (group.attributes ?? []).filter(
-                    (attr) => !isRelationshipAttribute(attr),
-                  );
-                  const children = stripRelationships(group.children ?? []);
-                  return attributes.length || children.length
-                    ? [{ ...group, attributes, children }]
-                    : [];
-                });
-              return stripRelationships(cleaned);
-            })(),
+            // sellers alike. Product relationships are shared by both roles;
+            // the picker loads role-appropriate options.
+            groups: removeSellerOfferFields(s.groups as GroupNode[]),
           }))
           // Every set configured on the category feeds the wizard, in the
           // order configured on the category.
@@ -1397,14 +1426,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     steps.forEach((step) => walk(step.groups));
 
     return out;
-  }, [
-    steps,
-    inventoryGroup,
-    forcedVariantFields,
-    sellerMode,
-    sellerReviewMode,
-    sellerEditRequestMode,
-  ]);
+  }, [steps, inventoryGroup, forcedVariantFields]);
 
   const sellerOfferAttributes = useMemo(() => {
     const out: AttributeDetail[] = [];
@@ -1425,9 +1447,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
   }, [steps]);
 
   const hasVariantConfig =
-    variantThemes.length > 0 ||
-    variantAttributeCandidates.length > 0 ||
-    (sellerMode && sellerOfferAttributes.some((field) => field.isVariantAttribute === true));
+    variantThemes.length > 0 || variantAttributeCandidates.length > 0;
 
   // ------------------------------------------------------------------ //
   // Build renderable steps                                             //
@@ -1472,7 +1492,18 @@ const ProductForm: React.FC<ProductFormProps> = ({
     return list.sort(
       (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
     );
-  }, [steps, hasVariants, hasVariantConfig, variantThemes, sellerMode, isSellerExistingProduct]);
+  }, [steps, hasVariants, variantThemes, isSellerExistingProduct]);
+
+  // Categories normally expose a schema-driven "Has variants" boolean (the
+  // shared switch in GroupRenderer). If a category configures variant fields
+  // without that attribute, fall back to one shared switch for both roles.
+  const hasVariantsSchemaField = renderSteps.some(
+    (step) =>
+      step.kind === "attributes" &&
+      Boolean(findAttributeByCode(step.groups, "hasVariants")),
+  );
+  const showFallbackVariantsToggle =
+    !isFetchingAttributes && !hasVariantsSchemaField && hasVariantConfig;
 
   useEffect(() => {
     if (currentStep >= renderSteps.length && renderSteps.length > 0) {
@@ -1507,6 +1538,13 @@ const ProductForm: React.FC<ProductFormProps> = ({
         // category values on the product. These fields are rendered in the
         // product form again when hasVariants is false.
         const firstVariant = Array.isArray(prev.variants) ? prev.variants[0] : null;
+        if (Array.isArray(prev.variants) && prev.variants.length > 0) {
+          preservedVariantStateRef.current = {
+            variants: prev.variants,
+            variantThemes: prev.variantThemes,
+            variantValues: prev.variantValues,
+          };
+        }
         if (firstVariant && typeof firstVariant === "object") {
           [...variantThemes, ...variantFields].forEach((field) => {
             const code = normalizeCode(field.code);
@@ -1519,6 +1557,18 @@ const ProductForm: React.FC<ProductFormProps> = ({
         delete next.variants;
         delete next.variantThemes;
         delete next.variantValues;
+      } else if (preservedVariantStateRef.current) {
+        const preserved = preservedVariantStateRef.current;
+        preservedVariantStateRef.current = null;
+        if (!Array.isArray(prev.variants) || prev.variants.length === 0) {
+          next.variants = preserved.variants;
+          if (preserved.variantThemes !== undefined) {
+            next.variantThemes = preserved.variantThemes;
+          }
+          if (preserved.variantValues !== undefined) {
+            next.variantValues = preserved.variantValues;
+          }
+        }
       }
       return next;
     });
@@ -1739,6 +1789,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
   const handleChange = useCallback(
     (field: string, value: any) => {
       const camelField = normalizeCode(field);
+      if (camelField === "hasVariants") {
+        handleToggleVariants(Boolean(value));
+        return;
+      }
       setProductData((prev) => {
         if (camelField !== "variants" || !Array.isArray(value)) {
           return { ...prev, [camelField]: value };
@@ -1776,7 +1830,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         });
       }
     },
-    [renderSteps],
+    [renderSteps, handleToggleVariants],
   );
 
   // ---------------- Submit ---------------- //
@@ -1788,7 +1842,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
       return;
     }
 
-    if (!sellerMode && !String(productData.name ?? "").trim()) {
+    if (!String(productData.name ?? "").trim()) {
       setError("Product name is required.");
       setCurrentStep(0);
       return;
@@ -2025,7 +2079,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         <div className="rounded-lg bg-amber-50/60 p-4 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           {error || "Please select a category first to load product attributes."}
         </div>
-        {sellerReviewMode && <button type="button" onClick={() => router.push("/catalog/products")} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm font-medium">Back to catalog</button>}
+        {initialProductId && <button type="button" onClick={() => router.push("/catalog/products")} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm font-medium">Back to catalog</button>}
       </div>
     );
   }
@@ -2038,7 +2092,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
   const protectedVariantIds = (sellerListing?.variants ?? [])
     .filter((variant: any) => variant.isActive !== false && Number(variant.reserved ?? 0) > 0)
     .map((variant: any) => String(variant.variantId));
-  const showVariantsToggle = hasVariantConfig && !isFetchingAttributes;
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-5rem)] w-full max-w-2xl flex-col overflow-x-clip">
@@ -2050,7 +2103,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <h1 className="text-sm font-semibold text-foreground">
-      {sellerReviewMode ? "Respond to product edit request" : sellerEditRequestMode ? "Suggest a product correction" : sellerMode ? "New product" : initialProductId ? "Edit product" : "New product"}
+              {initialProductId ? "Edit product" : "New product"}
             </h1>
           </div>
           <div className="flex items-center gap-3">
@@ -2065,15 +2118,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
         {/* Body */}
         <div className="flex-1 py-5">
-          {sellerMode && (
-            <div className="mb-4 rounded-xl bg-muted/50 px-4 py-3 text-xs text-muted-foreground">
-              Product details are shared with the catalog. After creating the
-              product you will add your store offer (price, stock and the other
-              category offer fields) in the dedicated{" "}
-              <span className="font-medium text-foreground">Your offer</span>{" "}
-              form.
-            </div>
-          )}
           {sellerReviewMode && sellerReviewNote && (
             <Alert severity="warning" className="mb-4">
               <strong>Changes requested by the admin:</strong> {sellerReviewNote}
@@ -2095,6 +2139,24 @@ const ProductForm: React.FC<ProductFormProps> = ({
             </div>
           )}
 
+          {showFallbackVariantsToggle && (
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
+              <div>
+                <p className="text-sm font-medium">This product has variants</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Toggle to define the category-configured variant attributes.
+                </p>
+              </div>
+              <Switch
+                checked={hasVariants}
+                onChange={(event) =>
+                  handleToggleVariants(event.target.checked)
+                }
+                inputProps={{ "aria-label": "This product has variants" }}
+              />
+            </div>
+          )}
+
           {isSellerExistingProduct && productData._id && (
             <section className="mb-4 rounded-xl border border-border bg-card p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Shared catalog product</p>
@@ -2104,19 +2166,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
               </p>
               {!sellerCanList && <p className="mt-2 text-xs text-amber-700">This product is inactive, so its offer cannot currently be published.</p>}
             </section>
-          )}
-
-          {sellerMode && !initialProductId && showVariantsToggle && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
-              <div>
-                <p className="text-sm font-medium">This product has variants</p>
-                <p className="mt-1 text-xs text-muted-foreground">Define the category-configured variant attributes, then enter offer fields for each variant.</p>
-              </div>
-              <Switch checked={hasVariants} onChange={(event) => handleToggleVariants(event.target.checked)} />
-            </div>
-          )}
-          {sellerMode && !initialProductId && !isFetchingAttributes && steps.length === 0 && (
-            <Alert severity="warning" className="mb-4">This category has no configured attributes. Configure its property before creating products.</Alert>
           )}
 
           {isFetchingAttributes ? (
@@ -2204,7 +2253,6 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         attributes={variantThemes}
                         variantFields={variantFields}
                         rowAttributeFields={variantAttributeCandidates.map(({ field }) => field)}
-                        sellerMode={isSellerCatalogMode}
                         onUpdate={handleChange}
                       />
                     </div>
@@ -2220,8 +2268,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         validationErrors={validationErrors}
                         handleChange={handleChange}
                         units={units}
-                        sellerMode={sellerMode}
+                        sellerMode={isSellerCatalogMode}
                         readOnly={isSellerExistingProduct}
+                        hasVariants={hasVariants}
+                        onToggleVariants={handleToggleVariants}
                       />
                     ))}
                     {isSellerExistingProduct && visibleGroups.length === 0 && (
@@ -2282,7 +2332,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
               {isSubmitting && (
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
               )}
-              {isSubmitting ? "Saving…" : sellerReviewMode ? "Submit updates for review" : sellerEditRequestMode ? (sellerEditRequestStatus === "changes_requested" ? "Resubmit edit request" : "Submit edit request") : sellerMode ? (isSellerExistingProduct ? "Save offer" : "Create product") : "Save product"}
+              {isSubmitting ? "Saving…" : initialProductId ? "Save changes" : "Create product"}
             </button>
           )}
         </div>

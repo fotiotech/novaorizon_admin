@@ -38,7 +38,6 @@ interface VariantsManagerProps {
   variantFields?: Attribute[];
   /** isVariantAttribute fields that can be added and filled per row. */
   rowAttributeFields?: Attribute[];
-  sellerMode?: boolean;
   onUpdate: (field: string, value: any) => void;
 }
 
@@ -56,39 +55,6 @@ const cartesian = (arrays: string[][]): string[][] =>
     (acc, curr) => acc.flatMap((a) => curr.map((c) => [...a, c])),
     [[]],
   );
-
-const builtInVariantFields: Attribute[] = [
-  { id: "sku", code: "sku", name: "SKU", type: "text", options: [] },
-  { id: "price", code: "price", name: "Price", type: "number", options: [] },
-  {
-    id: "listPrice",
-    code: "listPrice",
-    name: "List price",
-    type: "number",
-    options: [],
-  },
-  {
-    id: "quantity",
-    code: "quantity",
-    name: "Quantity",
-    type: "number",
-    options: [],
-  },
-  {
-    id: "lowStockThreshold",
-    code: "lowStockThreshold",
-    name: "Low stock",
-    type: "number",
-    options: [],
-  },
-  {
-    id: "images",
-    code: "images",
-    name: "Images",
-    type: "file",
-    options: [],
-  },
-];
 
 // ------------------------------------------------------------------
 // Shared class tokens
@@ -268,7 +234,6 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
     attributes = [],
     variantFields = [],
     rowAttributeFields = [],
-    sellerMode = false,
     onUpdate,
   }) => {
     const visibleVariantFields = useMemo(
@@ -305,11 +270,11 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       [rowAttributeOptions],
     );
 
-    // Built-ins plus forced per-variant fields (inventory, product code, ...).
+    // Forced per-variant fields come from the category (inventory, product
+    // code, required row attributes), so admins and sellers see one form.
     const allVariantFields = useMemo(() => {
       const map = new Map<string, Attribute>();
-      const builtIns = sellerMode ? [] : builtInVariantFields;
-      [...builtIns, ...visibleVariantFields].forEach((field) => {
+      visibleVariantFields.forEach((field) => {
         const code = normalizeCode(field.code);
         if (!code) return;
         map.set(code, {
@@ -321,7 +286,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
         });
       });
       return Array.from(map.values());
-    }, [sellerMode, visibleVariantFields]);
+    }, [visibleVariantFields]);
 
     const forcedVariantFields = useMemo(
       () =>
@@ -505,7 +470,7 @@ const VariantsManager: React.FC<VariantsManagerProps> = memo(
       });
     }, [savedValues]);
 
-    // Default shape for a variant row: forced fields (SKU, images, stock,
+    // Default shape for a variant row: category-defined forced fields (stock,
     // product code, ...) and required row attributes only. Optional row
     // attributes are added and filled per row by the user.
     const createEmptyVariantRow = useCallback((): Record<string, any> => {

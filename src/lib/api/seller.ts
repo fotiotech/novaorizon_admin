@@ -200,6 +200,39 @@ export async function getSellerCatalogSchema(categoryId: string) {
   return res.data?.data ?? [];
 }
 
+/**
+ * Seller-accessible related-product options for the shared product form.
+ * Uses the same response shape as the admin picker (/products/picker) so
+ * ManageRelatedProduct can render both roles identically.
+ */
+export async function getSellerRelatedProductOptions(
+  params: { search?: string; limit?: number } = {},
+) {
+  const res = await api.get("/sellers/me/catalog/picker", {
+    params: {
+      search: params.search?.trim() || undefined,
+      limit: params.limit ?? 500,
+    },
+  });
+  const outer = res.data?.data;
+  const rows = Array.isArray(outer)
+    ? outer
+    : Array.isArray(outer?.data)
+      ? outer.data
+      : [];
+  return rows
+    .map((row: any) => ({
+      ...row,
+      _id: String(row?._id ?? row?.id ?? ""),
+      images: Array.isArray(row?.images)
+        ? row.images.filter(Boolean)
+        : row?.image
+          ? [row.image]
+          : [],
+    }))
+    .filter((row: any) => row._id);
+}
+
 export async function createSellerListing(input: Record<string, unknown>) {
   const res = await api.post("/sellers/me/listings", input);
   return res.data?.data;

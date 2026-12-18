@@ -1,6 +1,10 @@
 "use client";
 
 import { findProducts, findProductById } from "@/lib/api/product";
+import {
+  getSellerCatalogProduct,
+  getSellerRelatedProductOptions,
+} from "@/lib/api/seller";
 import Image from "next/image";
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import Select from "react-select";
@@ -10,6 +14,7 @@ interface ManageRelatedProductProps {
   id: string;
   product?: any;
   attribute?: any[];
+  sellerMode?: boolean;
   onUpdate: (field: string, value: any) => void;
 }
 
@@ -169,6 +174,7 @@ const ManageRelatedProduct: React.FC<ManageRelatedProductProps> = ({
   id,
   product,
   attribute = [],
+  sellerMode = false,
   onUpdate,
 }) => {
   const [products, setProducts] = useState<any[]>([]);
@@ -194,12 +200,27 @@ const ManageRelatedProduct: React.FC<ManageRelatedProductProps> = ({
   );
 
   useEffect(() => {
+    let cancelled = false;
     async function fetchProducts() {
-      const res = await findProducts({ pageSize: 100 });
-      if (res && Array.isArray(res.products)) setProducts(res.products);
+      try {
+        if (sellerMode) {
+          const rows = await getSellerRelatedProductOptions({ limit: 500 });
+          if (!cancelled) setProducts(rows);
+          return;
+        }
+        const res = await findProducts({ pageSize: 100 });
+        if (!cancelled && res && Array.isArray(res.products)) {
+          setProducts(res.products);
+        }
+      } catch {
+        if (!cancelled) setProducts([]);
+      }
     }
     fetchProducts();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [sellerMode]);
 
   useEffect(() => {
     setRelatedProducts([]);
@@ -266,7 +287,6 @@ const ManageRelatedProduct: React.FC<ManageRelatedProductProps> = ({
   // ---------------------------------------------------------------
   useEffect(() => {
     if (!relatedProducts.length) return;
-    if (products.length === 0) return;
 
     const known = new Set(products.map((p) => String(p._id)));
     const missing = Array.from(new Set(relatedProducts.map((rp) => rp.id)))
@@ -279,7 +299,17 @@ const ManageRelatedProduct: React.FC<ManageRelatedProductProps> = ({
     (async () => {
       try {
         const results = await Promise.all(
-          missing.map((pid) => findProductById(pid).catch(() => null)),
+          missing.map(async (pid) => {
+            if (sellerMode) {
+              try {
+                const detail = await getSellerCatalogProduct(pid);
+                return detail?.product ?? null;
+              } catch {
+                return null;
+              }
+            }
+            return findProductById(pid).catch(() => null);
+          }),
         );
         if (cancelled) return;
 
@@ -301,7 +331,7 @@ const ManageRelatedProduct: React.FC<ManageRelatedProductProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [relatedProducts, products]);
+  }, [relatedProducts, products, sellerMode]);
 
   useEffect(() => {
     if (isFirstRender.current) {
