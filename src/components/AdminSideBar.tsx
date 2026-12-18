@@ -59,23 +59,20 @@ const itemActive = "bg-primary/10 text-primary";
 const routeMatches = (pathname: string | null, href: string) =>
   !!pathname && (pathname === href || pathname.startsWith(href + "/"));
 
-const linkMatchesRoute = (pathname: string | null, link: MenuLink): boolean =>
-  routeMatches(pathname, link.href) ||
-  (link.children ?? []).some((c) => linkMatchesRoute(pathname, c));
-
-const sectionMatchesRoute = (pathname: string | null, section: MenuSection) =>
-  section.links.some((l) => linkMatchesRoute(pathname, l));
-
 function findAncestorChain(
   links: MenuLink[],
   pathname: string,
   ancestors: string[] = [],
 ): string[] | null {
+  let fallback: string[] | null = null;
   for (const link of links) {
     const exact = pathname === link.href;
     const under = pathname.startsWith(link.href + "/");
     if (!exact && !under) continue;
 
+    // Prefer the deepest matching branch. A parent mirror shares its parent's
+    // href and must not stop a deeper descendant (e.g. Navigation > Menus)
+    // from resolving its full ancestor chain.
     if (under && link.children?.length) {
       const deeper = findAncestorChain(link.children, pathname, [
         ...ancestors,
@@ -84,9 +81,9 @@ function findAncestorChain(
       if (deeper) return deeper;
     }
 
-    return ancestors;
+    if (!fallback) fallback = ancestors;
   }
-  return null;
+  return fallback;
 }
 
 function resolveParentChain(section: MenuSection, hrefs: string[]): MenuLink[] {
@@ -99,6 +96,34 @@ function resolveParentChain(section: MenuSection, hrefs: string[]): MenuLink[] {
     pool = found.children ?? [];
   }
   return chain;
+}
+
+/** Longest href among the given links that matches the route. */
+function bestDirectHref(links: MenuLink[], pathname: string | null): string {
+  let best = "";
+  if (!pathname) return best;
+  for (const link of links) {
+    if (routeMatches(pathname, link.href) && link.href.length > best.length) {
+      best = link.href;
+    }
+  }
+  return best;
+}
+
+/** Longest href anywhere in the sub-tree that matches the route. */
+function bestTreeHref(links: MenuLink[], pathname: string | null): string {
+  let best = "";
+  if (!pathname) return best;
+  for (const link of links) {
+    if (routeMatches(pathname, link.href) && link.href.length > best.length) {
+      best = link.href;
+    }
+    if (link.children?.length) {
+      const deeper = bestTreeHref(link.children, pathname);
+      if (deeper.length > best.length) best = deeper;
+    }
+  }
+  return best;
 }
 
 const AdminSideBar: React.FC<AdminSideBarProps> = ({
@@ -115,7 +140,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
       links.flatMap((link) => {
         const allowedRoles = link.roles ?? inheritedRoles ?? ["admin"];
         if (!role || !allowedRoles.includes(role as "admin" | "seller" | "customer" | "support")) return [];
-        return [{ ...link, children: link.children ? filterLinks(link.children, inheritedRoles) : undefined }];
+        return [{ ...link, children: link.children ? filterLinks(link.children, allowedRoles) : undefined }];
       });
     return menuConfig.flatMap((section) => {
       const allowedRoles = section.roles ?? ["admin"];
@@ -188,9 +213,38 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
 
   const currentParent = parentChain[parentChain.length - 1] ?? null;
 
+  // The owner is the section with the most specific (longest) matching href.
+  // This keeps shared routes like Store placements under Store even though
+  // Channels now has a parent href (/channels/store) that also prefixes them.
+  const activeOwnerSection = useMemo(() => {
+    if (!pathname) return null;
+    let owner: MenuSection | null = null;
+    let bestHref = "";
+    for (const section of visibleMenuConfig) {
+      const href = bestTreeHref(section.links, pathname);
+      if (href.length > bestHref.length) {
+        bestHref = href;
+        owner = section;
+      }
+    }
+    return owner;
+  }, [pathname, visibleMenuConfig]);
+
+  // Most specific link for the current route (used for search highlight).
+  const currentHref = useMemo(() => {
+    if (!pathname) return "";
+    let best = "";
+    for (const link of allLinks) {
+      if (routeMatches(pathname, link.href) && link.href.length > best.length) {
+        best = link.href;
+      }
+    }
+    return best;
+  }, [pathname]);
+
   useEffect(() => {
     if (!pathname) return;
-    const owner = visibleMenuConfig.find((s) => sectionMatchesRoute(pathname, s));
+    const owner = activeOwnerSection;
     if (!owner) return;
     const ancestors = findAncestorChain(owner.links, pathname) ?? [];
     const next = [owner.slug, ...ancestors];
@@ -202,7 +256,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
       setDirection(prev.length === 0 ? "forward" : "same");
       return next;
     });
-  }, [pathname, visibleMenuConfig]);
+  }, [pathname, activeOwnerSection]);
 
   useEffect(() => {
     setSearchOpen(false);
@@ -469,7 +523,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
   const renderRoot = () => (
     <ul className="space-y-0.5">
       {visibleMainSections.map((section, i) => {
-        const hasActive = sectionMatchesRoute(pathname, section);
+        const hasActive = activeOwnerSection?.slug === section.slug;
         return (
           <li
             key={section.slug}
@@ -501,28 +555,26 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
     </ul>
   );
 
-  const renderSection = (section: MenuSection) => (
-    <>
-      {renderDrillHeader(section, [])}
-      <ul className="space-y-0.5">
-        {section.links.map((link, i) =>
-          renderLinkItem(link, i, linkMatchesRoute(pathname, link)),
-        )}
-      </ul>
-    </>
-  );
+  const renderSection = (section: MenuSection) => {
+    const bestHref = bestDirectHref(section.links, pathname);
+    return (
+      <>
+        {renderDrillHeader(section, [])}
+        <ul className="space-y-0.5">
+          {section.links.map((link, i) =>
+            renderLinkItem(link, i, link.href === bestHref),
+          )}
+        </ul>
+      </>
+    );
+  };
 
   const renderChildren = (section: MenuSection, chain: MenuLink[]) => {
     const parent = chain[chain.length - 1];
     if (!parent) return null;
     const children = parent.children ?? [];
 
-    let bestHref = "";
-    for (const c of children) {
-      if (routeMatches(pathname, c.href) && c.href.length > bestHref.length) {
-        bestHref = c.href;
-      }
-    }
+    const bestHref = bestDirectHref(children, pathname);
 
     return (
       <>
@@ -609,7 +661,8 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
 
   const settingsInView = currentSection?.slug === SETTINGS_SLUG;
   const settingsHasActiveRoute =
-    visibleSettingsSection && sectionMatchesRoute(pathname, visibleSettingsSection);
+    Boolean(visibleSettingsSection) &&
+    activeOwnerSection?.slug === SETTINGS_SLUG;
 
   /* ────────────────────────────────────────────────────────────────
    * Footer — only this section changed. The NextAuth `<SignIn />`
@@ -803,7 +856,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
                 <ul className="space-y-0.5">
                   {visibleMainSections.map((section, i) => {
                     const isActive = activeIdx === i;
-                    const hasActive = sectionMatchesRoute(pathname, section);
+                    const hasActive = activeOwnerSection?.slug === section.slug;
                     return (
                       <li key={section.slug}>
                         <button
@@ -868,8 +921,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({
                 <ul className="space-y-0.5">
                   {results.map((r, i) => {
                     const isActive = activeIdx === i;
-                    const isCurrent =
-                      pathname === r.href || pathname?.startsWith(r.href);
+                    const isCurrent = Boolean(currentHref) && r.href === currentHref;
                     return (
                       <li key={r.href}>
                         <button
